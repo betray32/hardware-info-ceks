@@ -8,15 +8,17 @@ CekTemp+ is a desktop app for Windows and macOS. It shows the temperature and sp
 
 | Page | What you get |
 |---|---|
-| **Temperature** | A live dial per drive, CPU, RAM and GPU, in any mix you choose. Limits come from the maker when the part reports them. Ten minutes of history, fans, and a notice when something gets too hot. |
-| **Performance** | Read and write speed, active time, response time and queue of each drive. Health, wear and hours of use. A speed test that cleans up after itself. |
-| **Hardware** | Your computer as a circuit: processor, memory, graphics, screens, storage, board, network, sound and system. Pick a part to see its details and versions. |
-| **Report** | A check of eight areas with what to fix, what to improve and what is optional, in plain words. Saves as PDF. |
+| **Temperature** | Five views of the same readings: dials, columns, a pie, the inside of the case and a heat map. Any mix of drives, CPU, RAM and GPU. Limits come from the maker when the part reports them. Fans, history, and a notice when something gets too hot. |
+| **Hardware** | Four views: a circuit, a motherboard in 3D that you can turn and approach, a pie and a small solar system. One card per drive, screen, memory module and connected device, down to the Bluetooth version. |
+| **Performance** | The graphics card, the processor thread by thread, the memory, and each drive, with M.2 sticks and hard drives apart. A test for each one, all the drives side by side, and what fills each drive, with the fast folder reader of [CekSize+](https://github.com/betray32/ceksize-plus-32). |
+| **Report** | A check of eight areas with what to fix, what to improve and what is optional, followed by the full sheet of your computer. Saves as PDF. |
+| **Tray** | Closing the window leaves it watching next to the clock. Right-click its icon to go to a page or quit. It can be turned off in Settings. |
 | **Notices** | It keeps looking while it stays open. When something new turns up, a small card says what it is and takes you to it. It does not repeat itself. |
 
 <table>
-<tr><td width="50%"><img src="docs/performance.png" alt="Performance page"></td><td width="50%"><img src="docs/hardware.png" alt="Hardware page"></td></tr>
-<tr><td><img src="docs/report.png" alt="Report page"></td><td><img src="docs/shortcuts.png" alt="Keyboard map in Settings"></td></tr>
+<tr><td width="50%"><img src="docs/hardware.png" alt="The motherboard in 3D, with the camera on the graphics card"></td><td width="50%"><img src="docs/orbit.png" alt="The parts of the computer as planets around the processor"></td></tr>
+<tr><td><img src="docs/case.png" alt="Temperatures inside a drawing of the case, with air moving through it"></td><td><img src="docs/columns.png" alt="Temperatures as columns with everything on one chart"></td></tr>
+<tr><td><img src="docs/performance.png" alt="The graphics card page during its test"></td><td><img src="docs/report.png" alt="Report page"></td></tr>
 </table>
 
 ### Small and always on top
@@ -38,6 +40,7 @@ They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac
 | <kbd>Q</kbd> <kbd>E</kbd> | Page before, page after |
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Move between items |
 | <kbd>R</kbd> <kbd>P</kbd> <kbd>V</kbd> | Analyze, test speed, look for newer versions |
+| <kbd>X</kbd> | Next way of drawing the page |
 | <kbd>U</kbd> <kbd>L</kbd> | Switch °C and °F, switch language |
 | <kbd>T</kbd> <kbd>M</kbd> <kbd>F</kbd> | Always on top, small window, full screen (<kbd>F11</kbd> too, <kbd>Esc</kbd> leaves) |
 | <kbd>G</kbd> <kbd>H</kbd> | Settings, keyboard map |
@@ -79,7 +82,7 @@ The builds are not signed with a paid certificate. Windows may show SmartScreen:
 
 ```
 src/main     window, settings, permissions
-src/engine   sensors, drives, inventory, speed test
+src/engine   sensors, drives, inventory, speed test, folder reader
 src/shared   sections and the rules behind the report
 src/ui       pages, dials, charts, shortcuts, languages
 native       source of the optional Windows helper

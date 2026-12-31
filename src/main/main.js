@@ -65,7 +65,7 @@ function watchReader(r) {
 
 // ---------- next to the clock ----------
 let tray = null, quitting = false, lines = [];
-const reveal = () => { if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+const reveal = () => { if (quitting) return; if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 const tell = (id, arg, show = true) => { if (show) reveal(); win?.webContents.send('do', { id, arg }); };
 function trayMenu() {
   const { t } = words(), all = settings.all;
@@ -174,7 +174,7 @@ else {
   app.on('second-instance', () => { if (app.isReady()) reveal(); }); app.on('activate', () => { if (app.isReady()) reveal(); });
   app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => leaving.then(() => app.quit()));
-  let ready = false; app.on('will-quit', (e) => { if (ready) return; e.preventDefault(); leaving.then(() => { ready = true; app.quit(); }); });
+  let ready = false; app.on('will-quit', (e) => { if (ready) return; e.preventDefault(); leaving.then(() => setTimeout(() => { ready = true; app.quit(); }, 20)); });   // asked again in the same breath, Electron ignores it
   app.whenReady().then(() => {
     settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
     nativeTheme.themeSource = 'dark';

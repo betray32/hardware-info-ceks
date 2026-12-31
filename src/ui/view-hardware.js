@@ -10,7 +10,7 @@ export function hardwareView() {
     if (S.hwState !== 'failed') { loadHardware(); return { el: h('div', { class: 'empty', role: 'status' }, spinner(64), h('p', { text: t('hwReading') })) }; }
     return { el: h('div', { class: 'empty' }, icon('bad'), h('p', { text: t('hwFail') }), h('button', { class: 'primary', text: t('retry'), onclick: () => { S.hwState = 'loading'; loadHardware(true); document.querySelector('#view .empty')?.replaceChildren(spinner(64), h('p', { text: t('hwReading') })); } })) };
   }
-  loadDevices();
+  loadDevices(); let looked = Date.now();
   const all = parts(), ids = ORDER.filter((id) => all[id]), items = new Map(), mode = S.settings.hwMode; if (!all[S.part]) S.part = 'cpu';
   /** The button of a part, which every drawing puts where it wants. */
   const node = (id, kind, ...inside) => {
@@ -30,5 +30,5 @@ export function hardwareView() {
   const move = (dx, dy) => { if (view.move) view.move(dx, dy); else step(dx || dy); items.get(S.part)?.scrollIntoView({ block: 'nearest' }); };
   view.el.addEventListener('keydown', (e) => { const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!d) return; e.preventDefault(); move(...d); items.get(S.part)?.focus(); });
   show();
-  return { el: h('div', { class: 'hardware as-' + mode }, h('div', { class: 'sections' }, h('h2', { class: 'page-name', text: [S.hw.system.maker, S.hw.system.model].filter(Boolean).join(' ') || t('hardware') }), h('span', { class: 'gap' }), picker('hwMode')), h('div', { class: 'stage-side' }, view.el), detail), move, update() { cards?.update(); view.update?.(); }, destroy: () => view.destroy?.() };
+  return { el: h('div', { class: 'hardware as-' + mode }, h('div', { class: 'sections' }, h('h2', { class: 'page-name', text: [S.hw.system.maker, S.hw.system.model].filter(Boolean).join(' ') || t('hardware') }), h('span', { class: 'gap' }), picker('hwMode')), h('div', { class: 'stage-side' }, view.el), detail), move, update() { cards?.update(); view.update?.(); if (Date.now() - looked > 5000) { looked = Date.now(); loadDevices(); } }, destroy: () => view.destroy?.() };
 }
