@@ -12,6 +12,7 @@ CekTemp+ is a desktop app for Windows and macOS. It shows the temperature and sp
 | **Performance** | Read and write speed, active time, response time and queue of each drive. Health, wear and hours of use. A speed test that cleans up after itself. |
 | **Hardware** | Your computer as a circuit: processor, memory, graphics, screens, storage, board, network, sound and system. Pick a part to see its details and versions. |
 | **Report** | A check of eight areas with what to fix, what to improve and what is optional, in plain words. Saves as PDF. |
+| **Notices** | It keeps looking while it stays open. When something new turns up, a small card says what it is and takes you to it. It does not repeat itself. |
 
 <table>
 <tr><td width="50%"><img src="docs/performance.png" alt="Performance page"></td><td width="50%"><img src="docs/hardware.png" alt="Hardware page"></td></tr>

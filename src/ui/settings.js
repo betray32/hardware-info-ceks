@@ -21,7 +21,7 @@ export function settingsDialog(again = false, to = null) {
       row('units', choose('units', [['c', '°C'], ['f', '°F']], async (units) => { await save({ units }); await change('fade', () => { render(); settingsDialog(true); }); })),
       row('startView', choose('start', ['temperature', 'performance', 'hardware', 'report'].map((v) => [v, t(v)]), async (start) => { await save({ start }); settingsDialog(true); })),
       row('splash', toggle('splash')), row('motion', toggle('motion', render))],
-    watch: () => [row('top', toggle('top'), t('topText')), row('alerts', toggle('alerts'), t('alertsText')), ...(sensors ? [row('extra', sensors, t('sensorsText'))] : [])],
+    watch: () => [row('top', toggle('top'), t('topText')), row('notices', toggle('notices'), t('noticesText')), row('alerts', toggle('alerts'), t('alertsText')), ...(sensors ? [row('extra', sensors, t('sensorsText'))] : [])],
     keys: keyMap,
     info: () => [h('div', { class: 'about' }, h('div', { class: 'logo' }, document.querySelector('#mark svg').cloneNode(true)), h('h3', { text: 'CekTemp+' }), h('p', { text: t('version', S.version) }), h('p', { class: 'quiet', text: t('aboutText') }), h('p', { class: 'quiet', text: t('credits') }), h('button', { class: 'plain outlined', text: t('code'), onclick: () => host.call('open', 'code') }))],
   };

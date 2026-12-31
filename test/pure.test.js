@@ -10,6 +10,7 @@ import { parseMacUpdates, parseNvidia } from '../src/engine/latest.js';
 import { parseAta, parseNvme, rates } from '../src/engine/smart.js';
 import { Settings } from '../src/main/settings.js';
 import { LANGS, language } from '../src/ui/i18n.js';
+import { keyOf, tell, untold } from '../src/shared/notices.js';
 import { match } from '../src/ui/keys.js';
 
 const disk = (o = {}) => ({ id: 'd', name: 'Disk', kind: 'ssd', bus: 'NVMe', volumes: [], health: null, temp: 40, limit: 80, ...o });
@@ -93,4 +94,15 @@ test('settings hold when the drive refuses to save them', () => {
 test('the number pad without Num Lock is not a shortcut', () => {
   const press = (key) => match({ code: 'Numpad1', key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false });
   assert.equal(press('End'), null); assert.equal(press('1').id, 'section');
+});
+test('a notice says each thing once, and only when it lasts', () => {
+  const now = 1e12, worn = { id: 'warm', level: 'watch', data: { name: 'D', temp: 52 } }, grew = (count) => ({ id: 'diskErrors', level: 'bad', data: { name: 'D', count } }), k = new Set([worn, grew(1), grew(2)].map(keyOf));
+  assert.equal(untold([worn], {}, new Set(), now).length, 0, 'one reading is not enough');
+  assert.equal(untold([worn], {}, k, now).length, 1);
+  const told = tell({}, [worn, grew(1)], now);
+  assert.equal(untold([{ ...worn, data: { name: 'D', temp: 55 } }, grew(1)], told, k, now + 3600e3).length, 0, 'other figures, same thing');
+  assert.equal(untold([grew(2)], told, k, now + 3600e3).length, 1, 'more damage is news');
+  assert.equal(untold([worn], told, k, now + 8 * 864e5).length, 1, 'a week later it is said again');
+  assert.equal(untold([worn], told, k, now - 864e5).length, 1, 'a clock set back does not silence it');
+  assert.deepEqual(tell(told, [], now + 40 * 864e5), {});
 });

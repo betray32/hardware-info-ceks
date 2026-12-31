@@ -5,6 +5,7 @@ import { SECTIONS } from '../shared/sections.js';
 const VIEWS = ['temperature', 'performance', 'hardware', 'report'];
 const RULES = {   // name: [default, is this value acceptable?]
   lang: ['auto', (v) => ['auto', 'en', 'es'].includes(v)], units: ['c', (v) => ['c', 'f'].includes(v)], start: ['temperature', (v) => VIEWS.includes(v)],
+  notices: [true, (v) => typeof v === 'boolean'], told: [{}, (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(Number.isFinite)],   // what the notices already said, and when
   alerts: [true, (v) => typeof v === 'boolean'], splash: [true, (v) => typeof v === 'boolean'], motion: [true, (v) => typeof v === 'boolean'],
   top: [false, (v) => typeof v === 'boolean'], show: [SECTIONS, (v) => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((s) => SECTIONS.includes(s))],
   speeds: [{}, (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((s) => s && ['read', 'write', 'random', 'at'].every((k) => Number.isFinite(s[k])))],

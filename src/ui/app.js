@@ -6,6 +6,7 @@ import { performanceView } from './view-performance.js';
 import { hardwareView } from './view-hardware.js';
 import { reportView, review } from './view-report.js';
 import { settingsDialog, settingsKey } from './settings.js';
+import { draw } from './notice.js';
 import { KEYS, match, written } from './keys.js';
 import { LIMITS, SECTIONS, sources, toggled } from '../shared/sections.js';
 
@@ -53,7 +54,7 @@ export function badge() {
   if (n && tab) tab.append(h('span', { class: 'count', text: String(n) }));
 }
 export function render() {
-  current?.destroy?.();
+  current?.destroy?.(); draw();
   const main = $('view'); bar(); main.setAttribute('aria-labelledby', 'tab-' + S.view); main.dataset.view = S.view;
   current = null;
   if (S.stopped) return main.replaceChildren(h('div', { class: 'empty' }, icon('bad'), h('p', { text: S.L.t('engineGone') }), h('button', { class: 'primary', text: S.L.t('restart'), onclick: () => host.call('restart-engine') })));

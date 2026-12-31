@@ -1,6 +1,8 @@
 import { h, s, icon, put } from './dom.js';
 import { S, act, badge, chipName, loadHardware, loadLatest, motion, spinner, toast } from './app.js';
 import { PARTS, analyze } from '../shared/analyze.js';
+import { keyOf } from '../shared/notices.js';
+import { seen } from './notice.js';
 
 const point = (r, a) => `${(150 + r * Math.cos(a)).toFixed(2)} ${(150 + r * Math.sin(a)).toFixed(2)}`;
 const wedge = (i, n, r0, r1) => { const gap = .045, a = -Math.PI / 2 + (i / n) * 2 * Math.PI + gap / 2, b = -Math.PI / 2 + ((i + 1) / n) * 2 * Math.PI - gap / 2; return `M${point(r1, a)}A${r1} ${r1} 0 0 1 ${point(r1, b)}L${point(r0, b)}A${r0} ${r0} 0 0 0 ${point(r0, a)}Z`; };
@@ -9,7 +11,8 @@ const pause = (ms) => new Promise((r) => setTimeout(r, motion() ? ms : 0));
 let running = false, online = false;
 
 /** Goes over what is known now. The app does it by itself when it opens; the button reads everything again. */
-export function review() { S.report = { at: Date.now(), result: analyze({ disks: S.disks, heat: S.heat.map((x) => ({ ...x, name: chipName(x) })), hw: S.hw, latest: S.latest, speeds: S.settings.speeds, systemRoot: S.mac ? '/System/Volumes/Data' : 'C:\\' }) }; badge(); }
+export const findings = () => analyze({ disks: S.disks, heat: S.heat.map((x) => ({ ...x, name: chipName(x) })), hw: S.hw, latest: S.latest, speeds: S.settings.speeds, systemRoot: S.mac ? '/System/Volumes/Data' : 'C:\\' });
+export function review() { S.report = { at: Date.now(), result: findings() }; badge(); }
 
 export function reportView() {
   const { t, f } = S.L, el = h('div', { class: 'report' });
@@ -41,10 +44,11 @@ export function reportView() {
   }
   function card(x, i) {
     const [title, text] = S.L.finding(x);
-    return h('li', { class: 'finding ' + x.level, 'data-part': x.part, style: `--i:${i}` }, h('span', { class: 'badge' }, icon(x.part)), h('div', {}, h('span', { class: 'state ' + x.level }, icon(x.level), t('lv_' + x.level)), h('h2', { text: title }), h('p', { text })), x.action ? h('button', { class: 'plain outlined', text: t('act_' + x.action.split(':')[0]), onclick: () => act(x.action) }) : null);
+    return h('li', { class: 'finding ' + x.level, 'data-part': x.part, 'data-key': keyOf(x), style: `--i:${i}` }, h('span', { class: 'badge' }, icon(x.part)), h('div', {}, h('span', { class: 'state ' + x.level }, icon(x.level), t('lv_' + x.level)), h('h2', { text: title }), h('p', { text })), x.action ? h('button', { class: 'plain outlined', text: t('act_' + x.action.split(':')[0]), onclick: () => act(x.action) }) : null);
   }
   function show(fresh) {
     const { found, parts, care } = S.report.result, bad = found.filter((x) => x.level === 'bad').length, watch = found.filter((x) => x.level === 'watch').length;
+    seen(found);
     const head = bad ? t('headBad', bad) : watch ? t('headWatch', watch) : found.length ? t('headTip') : t('headGood');
     const wheel = ring(parts), list = h('ol', { class: 'findings' }, found.map(card));
     wheel.addEventListener('pointerover', (e) => { const p = e.target.closest('[data-part]')?.dataset.part, any = found.some((x) => x.part === p); for (const li of list.children) li.classList.toggle('dim', any && li.dataset.part !== p); });
