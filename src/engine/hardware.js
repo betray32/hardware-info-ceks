@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import os from 'node:os';
+import { builtIn } from '../shared/graphics.js';
 
 const run = promisify(execFile);
 const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -80,7 +81,7 @@ export function fromWindows(j) {
     board: { maker: maker(board.Manufacturer), model: tidy(board.Product), revision: tidy(board.Version) },
     bios: { maker: maker(j.bios?.maker), version: tidy(j.bios?.version), date: j.bios?.date },
     memory: { total: modules.reduce((n, m) => n + m.size, 0) || os.totalmem(), modules, slots: Math.max(slots, modules.length), max: (j.slots?.[0]?.MaxCapacityEx ?? 0) * 1024 || null, fixed: modules.length > 0 && modules.every((m) => m.type.startsWith('LPDDR')) },
-    gpus: (j.gpu ?? []).filter((g) => /^PCI\\/i.test(g.pnp ?? '')).map((g) => ({ name: tidy(g.name), vendor: vendor(g.name), vram: g.vram ?? null, driver: (vendor(g.name) === 'nvidia' && nvidiaVersion(g.driver)) || g.driver, driverDate: g.date })),
+    gpus: (j.gpu ?? []).filter((g) => /^PCI\\/i.test(g.pnp ?? '')).map((g) => ({ name: tidy(g.name), vendor: vendor(g.name), vram: g.vram ?? null, driver: (vendor(g.name) === 'nvidia' && nvidiaVersion(g.driver)) || g.driver, driverDate: g.date })).sort((a, b) => builtIn(a.name) - builtIn(b.name)),   // the card people mean goes first
     network: net.map((n) => ({ name: tidy(n.Name), port: n.NetConnectionID ?? '', on: n.NetEnabled === true, speed: n.NetEnabled && Number(n.Speed) < 1e12 ? Number(n.Speed) : null, ...driverOf(n.PNPDeviceID) })),
     audio: (j.sound ?? []).filter((s) => real(s.PNPDeviceID) && !/virtual/i.test(s.Name)).map((s) => ({ name: tidy(s.Name), ...driverOf(s.PNPDeviceID) })),
     monitors: monitors(j),

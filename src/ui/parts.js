@@ -25,11 +25,11 @@ export function parts() {
 
   if (w.gpus.length) {
     const g = w.gpus[0];
-    out.graphics = { name: g.name.replace(/^NVIDIA /, ''), figure: g.vram ? f.memory(g.vram) : g.cores ? `${g.cores} ${t('cores').toLowerCase()}` : '', cards: w.gpus.map((x) => {
-      const more = (w.cards ?? []).find((c) => base(c.name) === base(x.name)), link = (w.links ?? []).find((c) => base(c.name) === base(x.name)), state = driver(x), fan = S.fans.find((y) => y.of === 'gpu');
-      return { icon: 'graphics', title: x.name, sub: t('graphics'), tags: [x.vram && f.memory(x.vram)], big: [t('temperature'), heatOf('gpu', x.name)], meter: () => { const v = S.heat.find((y) => y.kind === 'gpu')?.load ?? S.load.gpu; return v == null ? null : [v, `${t('inUse')}: ${percent(v)}`]; },
+    out.graphics = { name: g.name.replace(/^NVIDIA /, ''), figure: g.vram ? f.memory(g.vram) : g.cores ? `${g.cores} ${t('cores').toLowerCase()}` : '', cards: w.gpus.map((x, i) => {
+      const more = (w.cards ?? []).find((c) => base(c.name) === base(x.name)), link = (w.links ?? []).find((c) => base(c.name) === base(x.name)), state = driver(x), mine = () => S.gpus?.find((y) => base(y.name) === base(x.name)), id = mine()?.id ?? 'gpu' + i, fan = S.fans.find((y) => y.id === id + 'fan');
+      return { icon: 'graphics', title: x.name, sub: t('graphics'), tags: [x.vram && f.memory(x.vram)], big: [t('temperature'), heatOf('gpu', x.name)], meter: () => { const v = mine()?.load ?? (i ? null : S.load.gpu); return v == null ? null : [v, `${t('inUse')}: ${percent(v)}`]; },
         facts: [[t('gpuCores'), (more?.cores ?? x.cores) && f.n(more?.cores ?? x.cores)], [t('memoryBus'), more?.bus && `${more.bus} bits`], [t('topSpeed'), more?.clockMax && `${f.n(more.clockMax)} MHz`], [t('powerMax'), more?.powerMax && `${f.n(Math.round(more.powerMax))} W`], [t('slotLink'), link?.board && more?.width ? `PCIe ${Math.min(link.card ?? 9, link.board)}.0 x${more.width}` : null], [t('fans'), fan && (() => { const y = S.fans.find((z) => z.id === fan.id); return y ? (y.percent ? `${y.percent}%` : y.rpm ? t('rpm', f.n(y.rpm)) : t('stopped')) : null; })], [t('driver'), x.driver ? `${x.driver}${x.driverDate ? `, ${f.date(x.driverDate)}` : ''}` : t('builtIn')], ['VBIOS', more?.vbios]],
-        news: state.old ? t('driverNew', state.last) : null, actions: [['act_performance', () => see('gpu0')], ...(state.action ? [[state.app ? 'openGpuApp' : 'openGpuWeb', state.action, state.app]] : [])] };
+        news: state.old ? t('driverNew', state.last) : null, actions: [['act_performance', () => see(id)], ...(state.action ? [[state.app ? 'openGpuApp' : 'openGpuWeb', state.action, state.app]] : [])] };
     }) };
   }
   const total = S.disks.reduce((n, d) => n + d.size, 0);

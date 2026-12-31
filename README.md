@@ -62,9 +62,9 @@ They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac
 | Drive temperature, health and speed | Yes | Yes, for the internal drive |
 | CPU and RAM use | Yes | Yes |
 | CPU temperature | With the sensor reader | Yes, on Apple silicon |
-| GPU temperature | NVIDIA, or with the sensor reader | Shares the chip's sensors |
+| GPU use, memory and temperature | Any maker, as its driver reports it. Most detail on NVIDIA | Shares the chip's sensors |
 | RAM temperature | With the sensor reader, if the modules have a sensor | No |
-| Fans | NVIDIA, the rest with the sensor reader | Yes, if the Mac has them |
+| Fans | Graphics card, the rest with the sensor reader | Yes, if the Mac has them |
 
 **The sensor reader** is optional and off by default. The app asks about it once, the first time it opens. Windows only lets administrators read the CPU and board sensors, so *Turn on* installs a small helper, built on [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), and the [PawnIO](https://pawnio.eu) driver. Windows asks for permission once. The helper only sends readings and takes no commands. Turning it off in Settings or uninstalling the app removes it. PawnIO stays, because other programs may use it, and has its own entry in the list of installed apps.
 
@@ -86,7 +86,7 @@ The builds are not signed with a paid certificate. Windows may show SmartScreen:
 ## How it is made
 
 - **No build step and no UI framework.** Plain JavaScript modules, CSS and SVG, so every dial and icon is sharp at any size.
-- **Native reads without native addons.** [koffi](https://koffi.dev) calls DeviceIoControl and NVML on Windows, and IOKit on macOS.
+- **Native reads without native addons.** [koffi](https://koffi.dev) calls DeviceIoControl, NVML and the Windows graphics kernel on Windows, and IOKit on macOS.
 - **A process of its own for the hardware.** Readings never block the window, and the app recovers if that process stops.
 - **A closed-in interface.** The window is sandboxed, has no access to Node, and loads nothing from the internet.
 

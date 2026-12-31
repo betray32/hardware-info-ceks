@@ -70,6 +70,8 @@ const en = {
   fills: 'What fills it', look: 'Take a look', lookAgain: 'Look again', looking: 'Looking', soFar: (a, b) => `${a} of ${b}`, lookAbout: 'Adds up its folders and shows the heaviest ones. It only reads, and takes a few seconds.', lookAboutSlow: 'Adds up its folders and shows the heaviest ones. It only reads. On a hard drive with many files it can take minutes.', lookFailed: 'It could not be read. Try again.', inCekSize: 'Open in CekSize+', getCekSize: 'See everything with CekSize+', showIt: 'Show it', filesN: (n) => `${n} files`, heavyFolders: 'Heaviest folders', heavyFiles: 'Heaviest files', seenAt: (w) => `Looked at ${w}.`, blockedN: (n) => (n === 1 ? '1 folder could not be read.' : `${n} folders could not be read.`), k_images: 'Images', k_video: 'Video', k_documents: 'Documents', k_archives: 'Archives', k_audio: 'Audio', k_code: 'Code', k_apps: 'Apps', k_other: 'Other',
   waitLook: 'Another drive is being looked at. This one can start when it ends.',
   wholeBoard: 'See it whole',
+  ofLimit: (p) => `${p} of its limit`,
+  gpuTestOther: (name) => `Windows draws this app with ${name}, so the test is on its page.`,
 };
 const es = {
   temperature: 'Temperatura', performance: 'Rendimiento', hardware: 'Hardware', report: 'Informe', settings: 'Ajustes',
@@ -143,6 +145,8 @@ const es = {
   fills: 'Qué lo ocupa', look: 'Mirar', lookAgain: 'Mirar otra vez', looking: 'Mirando', soFar: (a, b) => `${a} de ${b}`, lookAbout: 'Suma sus carpetas y muestra las más pesadas. Solo lee, y toma unos segundos.', lookAboutSlow: 'Suma sus carpetas y muestra las más pesadas. Solo lee. En un disco mecánico con muchos archivos puede tardar minutos.', lookFailed: 'No se pudo leer. Inténtalo otra vez.', inCekSize: 'Abrir en CekSize+', getCekSize: 'Ver todo con CekSize+', showIt: 'Mostrar', filesN: (n) => `${n} archivos`, heavyFolders: 'Carpetas más pesadas', heavyFiles: 'Archivos más pesados', seenAt: (w) => `Mirado ${w}.`, blockedN: (n) => (n === 1 ? 'No se pudo leer 1 carpeta.' : `No se pudieron leer ${n} carpetas.`), k_images: 'Imágenes', k_video: 'Video', k_documents: 'Documentos', k_archives: 'Comprimidos', k_audio: 'Audio', k_code: 'Código', k_apps: 'Programas', k_other: 'Otros',
   waitLook: 'Se está mirando otro disco. Este puede empezar cuando termine.',
   wholeBoard: 'Ver completa',
+  ofLimit: (p) => `${p} de su límite`,
+  gpuTestOther: (name) => `Windows dibuja esta app con ${name}, así que la prueba está en su página.`,
 };
 export const LANGS = { en, es };
 export const resolve = (lang, system) => (lang in LANGS ? lang : /^es/i.test(system ?? '') ? 'es' : 'en');

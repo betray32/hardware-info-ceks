@@ -1,11 +1,12 @@
-// NVIDIA cards answer temperature and fan speed through their driver's own library. Windows gives ordinary
-// programs no reading of the processor's temperature or of the fans plugged into the board.
+// NVIDIA cards answer in full detail through their driver's own library. Any other card is read from Windows, which
+// gives ordinary programs no reading of the processor's temperature or of the fans plugged into the board.
 import koffi from 'koffi';
 import path from 'node:path';
+import { read } from './gpu-win.js';
 
 let cards = null, api = null;
 function open() {
-  cards = [];
+  cards = []; if (process.env.CEKTEMP_GPU === 'windows') return;   // to try, on an NVIDIA card, what the others get
   try {
     const lib = koffi.load(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvml.dll'));
     const num = (n) => lib.func(`int ${n}(void *d, _Out_ uint32 *v)`);
@@ -30,6 +31,9 @@ function open() {
 const two = [0, 0], two2 = [0];
 const get = (fn, ...args) => { const v = [0, 0]; return fn && fn(...args, v) === 0 ? v[0] : null; };
 
+/** The cards that NVIDIA's library does not know, numbered after the ones it does. */
+const others = () => { try { return read((name) => cards.some((c) => c.name === name)).map((g, i) => ({ id: 'gpu' + (cards.length + i), ...g })); } catch { return []; } };
+
 const share = (percent) => (percent == null ? null : Math.min(1, percent / 100));
 
 const raw = Buffer.alloc(64);
@@ -37,11 +41,11 @@ const word = (fn, ...args) => (fn && fn(...args, raw) === 0 ? raw.readUInt32LE(0
 /** Everything about each card right now, for the page that watches it. */
 export function live() {
   if (!cards) open();
-  return cards.map((c) => {
+  return [...cards.map((c) => {
     const d = c.handle, busy = api.load && api.load(d, two) === 0 ? two : null, mem = api.memory && api.memory(d, raw) === 0 ? { total: Number(raw.readBigUInt64LE(0)), used: Number(raw.readBigUInt64LE(16)) } : null, watts = (v) => (v == null ? null : v / 1000);
     const code = (fn) => (fn && fn(d, raw, two2) === 0 ? raw.readUInt32LE(0) / 100 : null);
     return { id: c.id, name: c.name, load: busy ? busy[0] / 100 : null, traffic: busy ? busy[1] / 100 : null, memory: mem, clock: word(api.clock, d, 0), clockMax: word(api.clockMax, d, 0), memClock: word(api.clock, d, 2), memClockMax: word(api.clockMax, d, 2), power: watts(word(api.power, d)), powerMax: watts(word(api.powerMax, d)), temp: get(api.heat, d, 0), fan: get(api.fan, d), gen: word(api.gen, d), width: word(api.width, d), encode: code(api.encode), decode: code(api.decode), why: api.why && api.why(d, raw) === 0 ? Number(raw.readBigUInt64LE(0)) : null };
-  });
+  }), ...others()];
 }
 /** What never changes about each card. */
 export function facts() {
@@ -51,13 +55,20 @@ export function facts() {
 
 export function sensors() {
   if (!cards) open();
-  const out = { heat: [], fans: [], fanless: false };
+  const out = { heat: [], fans: [], fanless: false, gpus: [] };
   for (const c of cards) {
+    out.gpus.push({ id: c.id, name: c.name, load: share(get(api.load, c.handle)) });
     const temp = get(api.heat, c.handle, 0), limit = get(api.edge, c.handle, 3) ?? get(api.edge, c.handle, 1);
     if (temp) out.heat.push({ id: c.id, name: c.name, kind: 'gpu', temp, limit: limit > 50 && limit < 120 ? limit : 88, limitKnown: limit > 50 && limit < 120, load: share(get(api.load, c.handle)) });
     const speed = get(api.fan, c.handle);
     if (speed != null) out.fans.push({ id: c.id + 'fan', of: 'gpu', count: get(api.fans, c.handle) ?? 1, percent: Math.min(100, speed), rpm: null });
   }
+  for (const g of others()) {
+    out.gpus.push({ id: g.id, name: g.name, load: g.load });
+    if (g.temp) out.heat.push({ id: g.id, name: g.name, kind: 'gpu', temp: Math.round(g.temp), limit: g.limit ?? 95, limitKnown: !!g.limit, load: g.load });
+    if (g.rpm != null) out.fans.push({ id: g.id + 'fan', of: 'gpu', count: 1, percent: g.fan, rpm: g.rpm });
+  }
+  if (!out.heat.length) out.load = out.gpus[0]?.load ?? undefined;   // no thermometer: how busy it is still counts
   return out;
 }
 /** Which generation of PCI Express the card could use, and which one it gets. */

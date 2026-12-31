@@ -116,3 +116,10 @@ test('a graphics card is told from graphics inside the processor', () => {
   for (const n of ['AMD Radeon RX Vega 56', 'AMD Radeon RX Vega 64', 'Radeon RX 580 Series', 'AMD Radeon VII', 'AMD Radeon RX 7600M XT', 'AMD Radeon Pro WX 3200', 'Intel(R) Arc(TM) A770 Graphics', 'Intel(R) Arc(TM) B580 Graphics', 'Intel(R) Arc(TM) Pro B50 Graphics', 'NVIDIA GeForce GTX 1050']) assert.equal(builtIn(n), false, n);
   for (const n of ['Intel(R) Arc(TM) Graphics', 'Intel(R) Arc(TM) 140V GPU (16GB)', 'Intel(R) UHD Graphics 770', 'Intel(R) Iris(R) Xe Graphics', 'Intel(R) Graphics', 'AMD Radeon(TM) Graphics', 'AMD Radeon(TM) R7 Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon(TM) RX Vega 11 Graphics', 'AMD Radeon 780M Graphics', 'AMD Radeon(TM) 890M', 'Microsoft Basic Display Adapter', 'Apple M4 Pro']) assert.equal(builtIn(n), true, n);
 });
+test('a card read from Windows shows what its driver knows, and nothing it does not', { skip: process.platform !== 'win32' }, async () => {
+  const { describe } = await import('../src/engine/gpu-win.js'), GB = 2 ** 30;
+  const amd = describe({ name: 'AMD Radeon RX 7800 XT', engines: [1, 2, 3, 6], share: [.4, .1, .7, .2], own: 16 * GB, shared: 16 * GB, used: 3 * GB, usedShared: GB, temp: 61.2, rpm: 900, fanMax: 3000, power: 55, memHz: 2425e6, limit: 110 });
+  assert.deepEqual(amd, { name: 'AMD Radeon RX 7800 XT', load: .7, decode: .1, encode: .7, memory: { used: 3 * GB, total: 16 * GB, shared: false }, temp: 61.2, limit: 110, rpm: 900, fan: 30, powerPart: .55, memClock: 2425 });
+  const inside = describe({ name: 'Intel UHD Graphics 770', engines: [1], share: null, own: GB / 8, shared: 8 * GB, used: 0, usedShared: GB, temp: 0, rpm: 0, fanMax: 0, power: 0, memHz: 0, limit: 0 });
+  assert.deepEqual(inside, { name: 'Intel UHD Graphics 770', load: null, decode: null, encode: null, memory: { used: GB, total: 8.125 * GB, shared: true }, temp: null, limit: null, rpm: null, fan: null, powerPart: null, memClock: null });
+});

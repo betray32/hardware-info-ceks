@@ -10,7 +10,7 @@ import { spacePanel } from './space.js';
 const TEST = 512 * 1024 * 1024, base = (s) => (s ?? '').toLowerCase().replace(/^nvidia |^amd /, '');
 /** The graphics cards: the ones that answer with live figures, and the ones that are only known by name. */
 export function cards() {
-  const live = S.live?.gpus?.length ? S.live.gpus : S.heat.filter((x) => x.kind === 'gpu'), named = S.hw?.gpus ?? [];
+  const live = S.live?.gpus?.length ? S.live.gpus : S.gpus ?? [], named = S.hw?.gpus ?? [];
   if (S.mac) return named.slice(0, 1).map((g) => ({ id: 'gpu0', name: g.name }));
   return [...live.map((x) => ({ id: x.id, name: x.name })), ...named.filter((g) => !live.some((x) => base(x.name) === base(g.name))).map((g, i) => ({ id: 'gpu' + (live.length + i), name: g.name }))];
 }
@@ -45,7 +45,7 @@ export function performanceView() {
     for (const [id, r] of rows) {
       const d = S.disks.find((y) => y.id === id); let part = 0;
       if (d) { const sum = d.perf ? d.perf.r + d.perf.w : 0; put(r.where, d.volumes.map((v) => [v.name, v.label].filter(Boolean).join(' ')).join(', ') || t(d.kind)); put(r.speed, d.asleep ? t('asleep') : sum < 1000 ? t('idle') : f.speed(sum)); part = sum < 1000 ? 0 : Math.max(.02, Math.min(1, Math.sqrt(sum / (d.kind === 'hdd' ? 2.5e8 : 3e9)))); }
-      else { put(r.where, r.x.label); const v = r.x.kind === 'cpu' ? cpuNow() : r.x.kind === 'memory' ? S.live?.memory ?? S.load.memory : r.x.kind === 'gpu' ? gpuNow(id)?.load ?? (S.live ? null : S.load.gpu) : null; put(r.speed, v == null ? '' : `${Math.round(v * 100)}%`); part = v ?? 0; }
+      else { put(r.where, r.x.label); const v = r.x.kind === 'cpu' ? cpuNow() : r.x.kind === 'memory' ? S.live?.memory ?? S.load.memory : r.x.kind === 'gpu' ? gpuNow(id)?.load ?? S.gpus?.find((g) => g.id === id)?.load ?? (S.live ? null : S.load.gpu) : null; put(r.speed, v == null ? '' : `${Math.round(v * 100)}%`); part = v ?? 0; }
       r.level.style.transform = `scaleX(${part})`;
     }
     page.update(slide);
@@ -94,16 +94,24 @@ const history = (id, slow) => { const a = S.history.get('l' + id) ?? [], b = S.h
 const share = (v) => `${Math.round(v)}%`;
 
 // ---------- graphics card ----------
+let drawer = null;
+/** The card that this window draws with, which is the only one that the test can measure. Null when there is no doubt. */
+function tested() {
+  const all = cards(); if (all.length < 2) return null;
+  if (drawer == null) try { const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' }), e = gl.getExtension('WEBGL_debug_renderer_info'); drawer = gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER).replace(/\((R|TM)\)/g, '').toLowerCase(); gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch { drawer = ''; }
+  return all.find((c) => drawer.includes(base(c.name))) ?? all[0];
+}
 function gpuPage(x) {
   const { t, f } = S.L, facts = (S.hw?.cards ?? []).find((c) => base(c.name) === base(x.name)), read = () => gpuNow(x.id), has = !!read() || S.mac, load = now('', t('inUse'), '--h-gpu'), mem = now('', t('vram'), '--h-memory'), past = () => history(x.id, x.id);
   const chart = has || S.live == null ? flow({ series: [{ key: 'v', name: t('inUse'), color: '--h-gpu' }, { key: 'm', name: t('vram'), color: '--h-memory' }], past, range: () => [0, 100], format: share, label: `${t('inUse')}, ${x.name}`, heads: [load.el, mem.el], table: () => ({ title: x.name, head: [t('time'), t('inUse'), t('vram')], rows: past().map((p) => [f.clock(p.at), share(p.v), p.m == null ? '–' : share(p.m)]) }) }) : null;
-  const mhz = (v) => (v == null ? null : `${f.n(v)} MHz`), rows = figures([[t('temperature'), () => (read()?.temp ? f.temp(read().temp) : null)], [t('powerNow'), () => (read()?.power == null ? null : `${f.n(Math.round(read().power))} W`)], [t('coreSpeed'), () => mhz(read()?.clock)], [t('memorySpeed'), () => mhz(read()?.memClock)], [t('fans'), () => (read()?.fan == null ? null : read().fan ? `${read().fan}%` : t('stopped'))], [t('slotNow'), () => (read()?.gen ? `PCIe ${read().gen}.0 x${read().width}` : null)], [t('render'), () => (read()?.render == null ? null : share(read().render * 100))], [t('tiler'), () => (read()?.tiler == null ? null : share(read().tiler * 100))]]);
+  const mhz = (v) => (v == null ? null : `${f.n(v)} MHz`), rows = figures([[t('temperature'), () => (read()?.temp ? f.temp(read().temp) : null)], [t('powerNow'), () => (read()?.power != null ? `${f.n(Math.round(read().power))} W` : read()?.powerPart != null ? t('ofLimit', share(read().powerPart * 100)) : null)], [t('coreSpeed'), () => mhz(read()?.clock)], [t('memorySpeed'), () => mhz(read()?.memClock)], [t('fans'), () => { const g = read(); return g?.fan == null && g?.rpm == null ? null : g.fan ? `${g.fan}%` : g.rpm ? t('rpm', f.n(g.rpm)) : t('stopped'); }], [t('slotNow'), () => (read()?.gen ? `PCIe ${read().gen}.0 x${read().width}` : null)], [t('render'), () => (read()?.render == null ? null : share(read().render * 100))], [t('tiler'), () => (read()?.tiler == null ? null : share(read().tiler * 100))]]);
   const rings = { load: donut('gpu', t('inUse')), memory: donut('memory', t('vram')), power: donut('sun', t('powerNow')), video: donut('sky', t('videoNow')) }, say = h('p', { class: 'quiet' });
   const points = (v) => f.n(Math.round(v / 1e8));
   const test = bench({ key: 'gpu', title: t('gpuTest'), about: t('gpuTestAbout'), picture: () => h('canvas', { width: 1280, height: 720, class: 'show' }), async run({ go, say: tell, canvas, best }) { tell(t('drawing')); const off = canvas.transferControlToOffscreen(), v = await go({ kind: 'pictures', canvas: off, ms: 7000 }, [off], (m) => tell(null, points(m.now), m.part)); return [v, Math.max(v, best?.[1] ?? 0)]; }, view: ([v, best]) => [h('div', { class: 'score' }, h('strong', { text: points(v) }), h('span', { text: t('points') })), bar(t('versusBest'), `${Math.round(v / best * 100)}%`, v / best, '--h-gpu')] });
-  return { el: [h('header', { class: 'page-head' }, h('h1', { text: x.name || t('graphics') }), facts?.cores ? h('span', { class: 'tag', text: `${f.n(facts.cores)} ${t('cores').toLowerCase()}` }) : null, facts?.bus ? h('span', { class: 'tag', text: `${facts.bus} bits` }) : null), chart ? h('div', { class: 'stack' }, chart.el, rows.el) : h('p', { class: 'panel quiet', text: t('gpuQuiet') }), h('div', { class: 'pair' }, h('section', { class: 'panel gauges' }, h('header', {}, h('h2', { text: t('rightNow') })), h('div', { class: 'donuts' }, Object.values(rings).map((r) => r.el)), say), test.el)], update(slide) {
-    const g = read(), use = g?.load ?? (S.mac ? S.load.gpu : null), m = g?.memory, video = Math.max(g?.encode ?? 0, g?.decode ?? 0); put(load.v, use == null ? '–' : share(use * 100)); put(mem.v, m ? f.memory(m.used) : '–'); chart?.set(slide); rows.update();
-    rings.load.el.hidden = use == null; rings.load.set(use ?? 0); rings.memory.el.hidden = !m; if (m) rings.memory.set(m.used / m.total, `${f.n(m.used / 2 ** 30, 1)} GB`); rings.power.el.hidden = !(g?.power != null && g.powerMax); if (g?.powerMax) rings.power.set(g.power / g.powerMax, `${Math.round(g.power)} W`); rings.video.el.hidden = g?.encode == null; rings.video.set(video);
+  const by = tested(), other = by && by.id !== x.id ? h('section', { class: 'panel bench' }, h('header', {}, h('h2', { text: t('gpuTest') })), h('p', { class: 'quiet', text: t('gpuTestOther', by.name) })) : null;
+  return { el: [h('header', { class: 'page-head' }, h('h1', { text: x.name || t('graphics') }), facts?.cores ? h('span', { class: 'tag', text: `${f.n(facts.cores)} ${t('cores').toLowerCase()}` }) : null, facts?.bus ? h('span', { class: 'tag', text: `${facts.bus} bits` }) : null), chart ? h('div', { class: 'stack' }, chart.el, rows.el) : h('p', { class: 'panel quiet', text: t('gpuQuiet') }), h('div', { class: 'pair' }, h('section', { class: 'panel gauges' }, h('header', {}, h('h2', { text: t('rightNow') })), h('div', { class: 'donuts' }, Object.values(rings).map((r) => r.el)), say), other ?? test.el)], update(slide) {
+    const g = read(), use = g?.load ?? (S.mac ? S.load.gpu : null), m = g?.memory, video = Math.max(g?.encode ?? 0, g?.decode ?? 0); put(load.v, use == null ? '–' : share(use * 100)); put(mem.v, m ? `${f.n(m.used / 2 ** 30, 1)} GB` : '–'); chart?.set(slide); rows.update();
+    rings.load.el.hidden = use == null; rings.load.set(use ?? 0); rings.memory.el.hidden = !m; if (m) rings.memory.set(m.used / m.total, `${f.n(m.used / 2 ** 30, 1)} GB`); const watts = g?.power != null && g.powerMax; rings.power.el.hidden = !watts && g?.powerPart == null; if (watts) rings.power.set(g.power / g.powerMax, `${Math.round(g.power)} W`); else if (g?.powerPart != null) rings.power.set(Math.min(1, g.powerPart), share(g.powerPart * 100)); rings.video.el.hidden = g?.encode == null && g?.decode == null; rings.video.set(video);
     put(say, g?.why == null ? '' : t(g.why & 0x68 ? 'whyHeat' : g.why & 0x84 ? 'whyPower' : g.why & 1 || (use ?? 0) < .1 ? 'whyRest' : 'whyFree'));
   }, destroy() { chart?.destroy(); test.destroy(); } };
 }
