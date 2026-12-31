@@ -1,4 +1,5 @@
 // Four ways to look at the same computer: its circuit, its board in three dimensions, a pie, and a small solar system.
+import { builtIn } from '../shared/graphics.js';
 import { h, s, icon, put } from './dom.js';
 import { S, motion } from './app.js';
 import { shares } from './parts.js';
@@ -52,8 +53,6 @@ function copper(name, bays, cards) {
   const say = (x, y, text, size = 9) => s('text', { x, y, 'font-size': size, class: 'silk' }, text);
   return s('svg', { viewBox: '0 0 640 610', class: 'copper' }, lines, say(92, cards ? 452 : 552, name, 22), bays ? say(388, 306, 'DIMM') : null, cards ? [say(90, 386, 'PCIEX16_1'), say(90, 470, 'PCIEX16_2'), say(560, 352, 'ATX_PWR')] : null, say(198, 302, 'M2_1'), say(186, 92, S.hw.cpu.socket || 'CPU'), cards ? say(566, 520, 'SATA') : null);
 }
-/** Graphics that live inside the processor, not on a card of their own. */
-export const builtIn = (name) => /^Apple|Intel(\(R\))? (U?HD|Iris|Graphics)|Radeon(\(TM\))?( (RX )?Vega \d+)?( Graphics|$)|Radeon(\(TM\))? \d{3}M\b|Basic Display/i.test(name) && !/Radeon Pro|Arc.* [AB]\d{3}/i.test(name);
 export function board({ all, ids, node, items }) {
   const { t } = S.L, w = S.hw, solid = (id, ...boxes) => node(id, 'solid ' + id, ...boxes), many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
   const inside = S.disks.filter((d) => d.bus === 'NVMe' || d.bus === 'Apple Fabric'), rest = S.disks.filter((d) => !inside.includes(d)).slice(0, 6), gear = (w.devices ?? []).length, screens = all.screens?.shapes.length ?? 0;
@@ -64,7 +63,7 @@ export function board({ all, ids, node, items }) {
     cpu: () => solid('cpu', box('plate', 196, 108, 144, 144, 5), ...(desk ? [box('sink', 212, 124, 112, 112, 44), box('blower', 209, 121, 118, 118, 24, { top: fan(9) })] : [box('chip big', 214, 126, 108, 108, 9, { top: sticker(...w.cpu.name.split(/ (?=\S+$)/)) })])),
     memory: () => solid('memory', ...(w.memory.fixed ? [box('chip', 396, 128, 54, 54, 7), box('chip', 396, 196, 54, 54, 7)] : many(bays, (i) => [box('slot', 394 + i * 25, 88, 15, 204, 8), full(i) ? box('ram', 398 + i * 25, 94, 7, 192, 62, { left: sticker(w.memory.modules[i % w.memory.modules.length]?.type || 'DDR'), right: sticker(w.memory.modules[i % w.memory.modules.length]?.type || 'DDR') }) : null]).flat())),
     graphics: () => solid('graphics', ...(slotted ? own.slice(0, 2).flatMap((g, i) => { const y = i * 84, back = i ? 24 : 40; return [box('slot', 96, 398 + y, 330, 13, 9), box('back', 62, 356 + y + 40 - back, 384, 4, 124), box('shroud of-' + g.vendor, 62, 360 + y + 40 - back, 384, back, 124, { front: h('span', { class: 'face' }, many(fans, () => fan(11))), top: h('span', { class: 'glow-name', text: short(g) }) }), box('bracket', 56, 352 + y + 40 - back, 5, back + 12, 138)]; }) : w.gpus.slice(0, 2).map((g, i) => box('chip big of-' + g.vendor, 120 + i * 130, 396, 96, 96, 9, { top: sticker(...short(g).split(/ (?=\S+$)/)) })))),
-    storage: () => solid('storage', ...many(Math.max(inside.length, 0), (i) => box('m2', 206, 312 + i * 34, 130, 22, 5, { top: sticker('M.2 NVMe') })), ...rest.map((d, i) => box(d.kind === 'hdd' ? 'hdd' : 'ssd', 700 + Math.floor(i / 3) * 130, 252 + (i % 3) * 118, 116, 98, d.kind === 'hdd' ? 26 : 9, { top: [sticker(d.volumes[0]?.name || '', S.L.f.size(d.size)), h('i', { class: 'disc' })] }))),
+    storage: () => solid('storage', ...many(Math.min(inside.length, 4), (i) => box('m2', i < 2 ? 206 : 440, (i < 2 ? 312 : 318) + (i % 2) * 34, 130, 22, 5, { top: sticker('M.2 NVMe') })), ...rest.map((d, i) => box(d.kind === 'hdd' ? 'hdd' : 'ssd', 700 + Math.floor(i / 3) * 130, 252 + (i % 3) * 118, 116, 98, d.kind === 'hdd' ? 26 : 9, { top: [sticker(d.volumes[0]?.name || '', S.L.f.size(d.size)), h('i', { class: 'disc' })] }))),
     board: () => solid('board', box('chipset', 472, 470, 78, 78, 12, { top: sticker(w.board.maker.split(' ')[0].slice(0, 8) || 'PCH') }), box('vrm', 150, 100, 34, 158, 32), box('vrm', 192, 42, 152, 38, 32), ...(desk ? [box('power', 584, 356, 24, 118, 20), box('power', 96, 26, 52, 24, 20)] : []), ...many(7, (i) => box('cap', 356 + (i % 2) * 14, 92 + i * 24, 10, 10, 15)), ...many(4, (i) => box('cap', 360 + i * 16, 60, 10, 10, 15)), ...(desk || rest.length ? many(4, (i) => box('sata', 592, 494 + i * 23, 34, 17, 14)) : []), box('coin', 500, 392, 44, 44, 5, { top: sticker('CR2032') }), desk && own.length < 2 ? box('slot', 96, 482, 330, 13, 9) : null),
     system: () => solid('system', box('chip', 436, 556, 40, 30, 6, { top: sticker('BIOS') })),
     network: () => solid('network', box('cover', 16, 230, 44, 52, 52), box('port', -6, 236, 66, 42, 38, { left: h('u', { class: 'rj' }) }), box('chip', 92, 282, 34, 34, 5)),
@@ -82,7 +81,7 @@ export function board({ all, ids, node, items }) {
   const whole = h('button', { class: 'plain outlined small whole', text: t('wholeBoard'), hidden: true, onclick: () => home() }); el.append(whole);
   const HOME = [52, 34], SIDES = { devices: [58, -46], network: [58, -46], audio: [58, -40], screens: [60, -52], memory: [56, 58], graphics: [62, 22], cpu: [48, 40], storage: [46, 26] };
   let [rx, rz] = board.view ?? HOME, from = null, moved = false, zoom = 1, close = 1, at = [0, 0];
-  const turn = () => { const k = zoom * close; plane.style.transform = `translate(-50%, -50%) scale3d(${k}, ${k}, ${k}) rotateX(${rx}deg) rotateZ(${rz}deg) translate3d(${-at[0]}px, ${-at[1]}px, 0)`; board.view = [rx, rz]; whole.hidden = close === 1; };
+  const turn = () => { const k = zoom * close; plane.style.transform = `translate(-50%, -50%) scale3d(${k}, ${k}, ${k}) rotateX(${rx}deg) rotateZ(${rz}deg) translate3d(${-at[0]}px, ${-at[1]}px, 0)`; board.view = [rx, rz]; whole.hidden = close === 1 && rx === HOME[0] && rz === HOME[1]; };
   const home = () => { close = 1; at = [0, 0]; [rx, rz] = HOME; turn(); };
   /** Takes the camera to a part, from the side where it is best seen. */
   function look(id) {
@@ -91,12 +90,15 @@ export function board({ all, ids, node, items }) {
     close = Math.min(1.9, Math.max(1.12, 740 / (wide + 170))); at = [((x0 + x1) / 2 - 415) * .9, ((y0 + y1) / 2 - 305) * .9]; [rx, rz] = SIDES[id] ?? HOME; turn();
   }
   scene.addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY, rx, rz]; moved = false; });
-  scene.addEventListener('pointermove', (e) => { if (!from) return; const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (!moved && Math.hypot(dx, dy) < 5) return; if (!moved) { moved = true; scene.setPointerCapture(e.pointerId); scene.classList.add('held'); } rz = from[3] - dx * .35; rx = Math.min(80, Math.max(12, from[2] - dy * .3)); turn(); });
+  scene.addEventListener('pointermove', (e) => { if (!from) return; if (!e.buttons) { from = null; return; }   // let go outside the window
+    const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (!moved && Math.hypot(dx, dy) < 5) return; if (!moved) { moved = true; scene.setPointerCapture(e.pointerId); scene.classList.add('held'); } rz = from[3] - dx * .35; rx = Math.min(80, Math.max(12, from[2] - dy * .3)); turn(); });
   for (const n of ['pointerup', 'pointercancel']) scene.addEventListener(n, () => { from = null; scene.classList.remove('held'); });
   scene.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   scene.addEventListener('dblclick', home);
+  // It comes in turning, already in its place.
+  if (motion()) { const end = rz; zoom = .62; rz -= 38; turn(); rz = end; board.view = [rx, rz]; } else turn();
   const size = new ResizeObserver(() => { zoom = Math.max(.3, Math.min(1.7, scene.clientWidth / 1100, scene.clientHeight / 690)); turn(); }); size.observe(scene);
-  const mark = (id) => { for (const [n, b] of tags) b.classList.toggle('on', n === id); }; mark(S.part); if (motion()) plane.classList.add('arrive');
+  const mark = (id) => { for (const [n, b] of tags) b.classList.toggle('on', n === id); }; mark(S.part); if (motion()) scene.classList.add('arrive');
   /** What is happening right now, on the label of each part. */
   const update = () => { const f = S.L.f, hot = (list) => { const v = list.map((x) => x.temp).filter((x) => x != null); return v.length ? `${f.degrees(Math.max(...v))}°` : ''; }, say = { cpu: hot(S.heat.filter((x) => x.kind === 'cpu')) || (S.load.cpu != null ? `${Math.round(S.load.cpu * 100)}%` : ''), graphics: hot(S.heat.filter((x) => x.kind === 'gpu')), storage: hot(S.disks), memory: S.load.memory != null ? `${Math.round(S.load.memory * 100)}%` : '' }; for (const [id, b] of tags) put(b.lastChild, say[id] ?? ''); };
   update();

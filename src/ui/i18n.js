@@ -154,7 +154,7 @@ export function language(code, fahrenheit) {
   const degrees = (c) => Math.round(fahrenheit ? c * 9 / 5 + 32 : c);
   const f = {
     n, degrees, unit: fahrenheit ? '°F' : '°C', temp: (c) => `${degrees(c)} ${fahrenheit ? '°F' : '°C'}`,
-    size: (b) => scaled(b, 1000, ['B', 'KB', 'MB', 'GB', 'TB', 'PB']), memory: (b) => `${n(Math.round(b / 2 ** 30 * 10) / 10, b % 2 ** 30 > 2 ** 28 && b < 2 ** 33 ? 1 : 0)} GB`, speed: (b) => scaled(b, 1000, ['B/s', 'KB/s', 'MB/s', 'GB/s']),
+    size: (b) => scaled(b, 1000, ['B', 'KB', 'MB', 'GB', 'TB', 'PB']), memory: (b) => `${n(Math.round(b / 2 ** 30 * 10) / 10, (b < 2 ** 30 && b > 0) || (b % 2 ** 30 > 2 ** 28 && b < 2 ** 33) ? 1 : 0)} GB`, speed: (b) => scaled(b, 1000, ['B/s', 'KB/s', 'MB/s', 'GB/s']),
     date: (d) => new Date(d).toLocaleDateString(code === 'es' ? 'es-CL' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }), clock: (d) => new Date(d).toLocaleTimeString(code === 'es' ? 'es-CL' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: code === 'en' }),
     when: (d) => new Date(d).toLocaleString(code === 'es' ? 'es-CL' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: code === 'en' }),
   };

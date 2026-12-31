@@ -9,7 +9,8 @@ const ORDER = { bad: 0, watch: 1, tip: 2 };
 
 /** Two drives can be the same model, so their volumes tell them apart. */
 export const called = (d) => { const v = (d.volumes ?? []).map((x) => x.name).join(' '); return v ? `${d.name} (${v})` : d.name; };
-export const speedKey = (d) => `${d.name} ${d.volumes?.[0]?.root ?? d.id}`;
+/** Names a result. The mark on hard drives leaves out the results of the first test, which read them far too slowly. */
+export const speedKey = (d) => `${d.name} ${d.volumes?.[0]?.root ?? d.id}${d.kind === 'hdd' ? ' in order' : ''}`;
 
 /** normal, warm (within 10 degrees of the limit) or hot. */
 export const heatLevel = (temp, limit) => (temp == null ? null : temp >= limit ? 'hot' : temp >= limit - 10 ? 'warm' : 'normal');

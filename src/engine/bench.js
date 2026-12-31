@@ -37,7 +37,7 @@ async function place(root) {
   throw new Error('readonly');
 }
 
-export async function speedTest(root, { onProgress = () => {}, signal, size = SIZE, seconds = 5 } = {}) {
+export async function speedTest(root, { onProgress = () => {}, signal, size = SIZE, seconds = 5, spins = false } = {}) {
   const s = await fs.statfs(root);
   if (s.bavail * s.bsize < size + SPARE) throw new Error('space');
   const dir = await place(root), file = path.join(dir, 'data.tmp');
@@ -45,7 +45,8 @@ export async function speedTest(root, { onProgress = () => {}, signal, size = SI
   process.once('exit', cleanUp);
   const direct = process.platform === 'win32' ? DIRECT : 0;
   const check = () => { if (signal?.aborted) throw new Error('stopped'); };
-  // Several requests at a time, like a real copy. Stops at the end of the file or when time is up.
+  // Several requests at a time, like a real copy. A hard drive gets one, larger and in order: they reach it out of order
+  // otherwise, and its head jumping between them reads four times slower than the drive can. Stops at the end of the file or when time is up.
   const pass = async (name, lanes, block, limit, work) => {
     const start = performance.now(); let next = 0, done = 0, last = 0;
     await Promise.all(Array.from({ length: lanes }, async (_, lane) => {
@@ -61,16 +62,16 @@ export async function speedTest(root, { onProgress = () => {}, signal, size = SI
   };
   const using = async (flags, fn) => { const h = await fs.open(file, flags); try { uncached(h); return await fn(h); } finally { await h.close(); } };
   try {
-    const lanes = 4, blocks = Array.from({ length: lanes }, () => randomFillSync(aligned(MB)));
+    const lanes = spins ? 1 : 4, BLOCK = spins ? 4 * MB : MB, blocks = Array.from({ length: lanes }, () => randomFillSync(aligned(BLOCK)));
     const write = await using(constants.O_CREAT | constants.O_RDWR | direct, async (h) => {
       const start = performance.now();
-      const r = await pass('write', lanes, MB, size / MB, async (i, l) => (await h.write(blocks[l], 0, MB, i * MB)).bytesWritten);
+      const r = await pass('write', lanes, BLOCK, size / BLOCK, async (i, l) => (await h.write(blocks[l], 0, BLOCK, i * BLOCK)).bytesWritten);
       await h.sync();   // counts what the drive still had pending
       return { bytes: r.bytes, speed: r.bytes / (performance.now() - start) * 1000 };
     });
-    const written = Math.floor(write.bytes / MB);
-    const read = await using(constants.O_RDONLY | direct, (h) => pass('read', lanes, MB, written, async (i, l) => (await h.read(blocks[l], 0, MB, i * MB)).bytesRead));
-    const small = aligned(PAGE), spots = written * MB / PAGE;
+    const written = Math.floor(write.bytes / BLOCK);
+    const read = await using(constants.O_RDONLY | direct, (h) => pass('read', lanes, BLOCK, written, async (i, l) => (await h.read(blocks[l], 0, BLOCK, i * BLOCK)).bytesRead));
+    const small = aligned(PAGE), spots = written * BLOCK / PAGE;
     const random = await using(constants.O_RDONLY | direct, (h) => pass('random', 1, PAGE, 200000, async () => (await h.read(small, 0, PAGE, Math.floor(Math.random() * spots) * PAGE)).bytesRead));
     return { read: read.speed, write: write.speed, random: random.speed / PAGE, at: Date.now() };
   } finally {

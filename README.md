@@ -2,7 +2,16 @@
 
 CekTemp+ is a desktop app for Windows and macOS. It shows the temperature and speed of your drives, watches the CPU, RAM, GPU and fans, draws a map of your hardware, and tells you what is worth improving. In English and Spanish.
 
-![The Temperature page, with one large dial, a chart of the last ten minutes and a small dial for each part](docs/temperature.png)
+<p align="center">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14dcff?style=flat-square&labelColor=060a38" alt="MIT license"></a>
+<img src="https://img.shields.io/badge/Windows-10%20%7C%2011-5b8dff?style=flat-square&labelColor=060a38" alt="Windows 10 and 11">
+<img src="https://img.shields.io/badge/macOS-Apple%20silicon%20%7C%20Intel-b79bff?style=flat-square&labelColor=060a38" alt="macOS, Apple silicon and Intel">
+<img src="https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-2df0a8?style=flat-square&labelColor=060a38" alt="English and Spanish">
+</p>
+
+<p align="center"><img src="docs/tour.webp" alt="A tour of the app: dials, columns, the inside of the case, a 3D motherboard with the camera moving to each part, the parts as planets, and the graphics card page" width="100%"></p>
+
+Nothing in these pictures is a fixed drawing. CekTemp+ reads the computer it runs on and builds the board from it: one or two graphics cards in the colour of their maker, the memory slots you have and the ones you use, each drive with its cable, or the soldered chips and battery of a laptop.
 
 ## What it does
 
@@ -16,6 +25,7 @@ CekTemp+ is a desktop app for Windows and macOS. It shows the temperature and sp
 | **Notices** | It keeps looking while it stays open. When something new turns up, a small card says what it is and takes you to it. It does not repeat itself. |
 
 <table>
+<tr><td colspan="2"><img src="docs/temperature.png" alt="The Temperature page with its dials"></td></tr>
 <tr><td width="50%"><img src="docs/hardware.png" alt="The motherboard in 3D, with the camera on the graphics card"></td><td width="50%"><img src="docs/orbit.png" alt="The parts of the computer as planets around the processor"></td></tr>
 <tr><td><img src="docs/case.png" alt="Temperatures inside a drawing of the case, with air moving through it"></td><td><img src="docs/columns.png" alt="Temperatures as columns with everything on one chart"></td></tr>
 <tr><td><img src="docs/performance.png" alt="The graphics card page during its test"></td><td><img src="docs/report.png" alt="Report page"></td></tr>

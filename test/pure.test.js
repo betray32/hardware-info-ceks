@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { builtIn } from '../src/shared/graphics.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -109,4 +110,9 @@ test('a notice says each thing once, and only when it lasts', () => {
 test('everything grows with a big window', () => {
   assert.deepEqual([[400, 300], [1260, 820], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [7680, 4320]].map(([w, h]) => scaleFor(w, h)), [1, 1, 1, 1.25, 1.65, 1.65, 2.5, 2.5]);
   assert.equal(match({ key: 'F11', code: 'F11' }).id, 'full');
+});
+
+test('a graphics card is told from graphics inside the processor', () => {
+  for (const n of ['AMD Radeon RX Vega 56', 'AMD Radeon RX Vega 64', 'Radeon RX 580 Series', 'AMD Radeon VII', 'AMD Radeon RX 7600M XT', 'AMD Radeon Pro WX 3200', 'Intel(R) Arc(TM) A770 Graphics', 'Intel(R) Arc(TM) B580 Graphics', 'Intel(R) Arc(TM) Pro B50 Graphics', 'NVIDIA GeForce GTX 1050']) assert.equal(builtIn(n), false, n);
+  for (const n of ['Intel(R) Arc(TM) Graphics', 'Intel(R) Arc(TM) 140V GPU (16GB)', 'Intel(R) UHD Graphics 770', 'Intel(R) Iris(R) Xe Graphics', 'Intel(R) Graphics', 'AMD Radeon(TM) Graphics', 'AMD Radeon(TM) R7 Graphics', 'AMD Radeon(TM) Vega 8 Graphics', 'AMD Radeon(TM) RX Vega 11 Graphics', 'AMD Radeon 780M Graphics', 'AMD Radeon(TM) 890M', 'Microsoft Basic Display Adapter', 'Apple M4 Pro']) assert.equal(builtIn(n), true, n);
 });

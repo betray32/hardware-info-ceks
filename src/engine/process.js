@@ -74,7 +74,7 @@ async function runTest({ id, root }) {
   if (!s?.volumes.some((v) => v.root === root)) return port?.postMessage({ type: 'speed', id, error: 'failed' });
   test = new AbortController();
   const say = (m) => port?.postMessage({ type: 'speed', id, ...m });
-  try { say({ result: await speedTest(root, { signal: test.signal, onProgress: (progress) => say({ progress }) }) }); }
+  try { say({ result: await speedTest(root, { spins: s.disk.kind === 'hdd', signal: test.signal, onProgress: (progress) => say({ progress }) }) }); }
   catch (e) { say({ error: ['space', 'readonly', 'stopped'].includes(e.message) ? e.message : 'failed' }); }
   finally { test = null; due.space = 0; }
 }
