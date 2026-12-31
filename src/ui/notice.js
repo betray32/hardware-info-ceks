@@ -14,7 +14,7 @@ export function seen(found) {
 }
 /** Looks again at everything known. Runs every half a minute and costs almost nothing. */
 export function look(now = Date.now()) {
-  if (!S.sampled || S.stopped || S.hwState === 'loading' || S.speed?.busy) return;   // a speed test heats the drive on purpose
+  if (!S.sampled || S.stopped || S.hwState === 'loading' || S.hwState === 'refreshing' || S.speed?.busy) return;   // a speed test heats the drive on purpose
   if (now - read > HARDWARE) { read = now; loadHardware(true); }
   const result = findings(), keys = new Set(result.found.map(keyOf)), was = before; before = keys;
   if (S.view !== 'report' && S.report) { S.report = { at: now, result }; badge(); }
@@ -60,5 +60,5 @@ async function see() {
 }
 for (const e of ['pointerenter', 'pointerleave', 'focusin']) box.addEventListener(e, () => wait());
 box.addEventListener('focusout', () => setTimeout(wait)); window.addEventListener('focus', wait); window.addEventListener('blur', wait);
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && shown && !document.querySelector('dialog[open]')) leave(); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && shown && !document.querySelector('dialog[open]')) { e.preventDefault(); leave(); } });   // that press is used up: it does not leave full screen too
 setInterval(look, 30e3);
