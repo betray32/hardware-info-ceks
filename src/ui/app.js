@@ -21,7 +21,7 @@ const KEEP = 3600e3;   // an hour of readings
 export const S = {
   settings: null, L: null, view: 'temperature', mac: false, full: false, screens: [], reader: { available: false, enabled: false },
   disks: [], heat: [], load: {}, fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
-  hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, queue: [], live: null, apps: {}, part: 'cpu',
+  hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, queue: [], space: new Map(), looking: null, spaceError: null, live: null, apps: {}, part: 'cpu',
 };
 let port = null, current = null, goal = null;   // goal: the page being gone to, which a quick second press starts from
 export const motion = () => S.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -144,9 +144,9 @@ async function sample(m) {
 }
 window.addEventListener('message', (e) => {
   if (e.data !== 'engine-port' || !e.ports[0]) return;
-  port?.close(); port = e.ports[0]; S.stopped = false; S.speed = S.speed?.busy ? null : S.speed; S.queue = [];
+  port?.close(); port = e.ports[0]; S.stopped = false; S.speed = S.speed?.busy ? null : S.speed; S.queue = []; S.looking = null;
   if (S.view === 'performance' && S.sampled) send({ type: 'watch', on: true });
-  port.onmessage = ({ data }) => { if (data.type === 'sample') sample(data); if (data.type === 'speed') speed(data); };
+  port.onmessage = ({ data }) => { if (data.type === 'sample') sample(data); if (data.type === 'speed') speed(data); if (data.type === 'space') space(data); };
   pace(); if (S.sampled) render();
 });
 host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) { render(); splashDone(); } });
@@ -159,6 +159,12 @@ document.addEventListener('visibilitychange', () => { pace(); if (!document.hidd
 
 /** Tests one drive. With several in line, the next one starts when this one ends. */
 export function startSpeed(d) { if (!d) return; S.speed = { id: d.id, key: speedKey(d), busy: true, phase: 'write' }; send({ type: 'speed', id: d.id, root: d.volumes[0]?.root ?? '' }); }
+/** What fills each volume, kept while the app is open and never written down. */
+export function startSpace(d, root) { S.looking = { id: d.id, root, seen: 0 }; send({ type: 'space', id: d.id, root }); }
+function space(m) {
+  if (m.seen != null && S.looking) S.looking.seen = m.seen; if (m.result) S.space.set(m.root, { ...m.result, at: Date.now() });
+  if (m.result || m.error) { S.looking = null; S.spaceError = m.error === 'failed' ? m.root : null; } current?.space?.();
+}
 export function stopSpeed() { S.queue = []; send({ type: 'stop' }); }
 function next() { let d; while (S.queue.length && !d) { const id = S.queue.shift(); d = S.disks.find((x) => x.id === id && x.volumes[0]?.root); } startSpeed(d); }
 function speed(m) {

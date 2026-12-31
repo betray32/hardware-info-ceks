@@ -18,9 +18,9 @@ const DRAW = `#version 300 es
 precision highp float; uniform vec2 size; uniform float time; uniform int depth; out vec4 color;
 void main() {
   vec2 p = (gl_FragCoord.xy * 2. - size) / size.y, c = vec2(-.745 + .02 * sin(time * .21), .186 + .02 * cos(time * .17)), z = p * (1.35 - .25 * sin(time * .3)); float glow = 0., near = 9.;
-  for (int i = 0; i < depth; i++) { z = vec2(z.x * z.x - z.y * z.y, 2. * z.x * z.y) + c; float d = dot(z, z); near = min(near, abs(d - .35)); glow += exp(-6. * d) * .02; if (d > 1e4) z = p * .31 + float(i) * 1e-4; }
+  for (int i = 0; i < depth; i++) { z = vec2(z.x * z.x - z.y * z.y, 2. * z.x * z.y) + c; float d = dot(z, z); if (i < 220) { near = min(near, abs(d - .35)); glow += exp(-6. * d) * .012; } if (d > 1e4) z = p * .31; }
   vec3 blue = vec3(.02, .28, 1.), cyan = vec3(.08, .92, 1.), lime = vec3(.83, .95, .34), violet = vec3(.6, .3, 1.);
-  float line = exp(-near * 9.); color = vec4(mix(vec3(.015, .023, .16), blue, clamp(glow, 0., 1.)) + cyan * line * .75 + lime * exp(-near * 60.) * .5 + violet * exp(-abs(length(p) - .9) * 5.) * .22, 1.);
+  float line = exp(-near * 34.); color = vec4(mix(vec3(.015, .023, .16), blue, clamp(glow, 0., 1.)) + cyan * line * .75 + lime * exp(-near * 190.) * .5 + violet * exp(-abs(length(p) - .9) * 5.) * .22, 1.);
 }`;
 /** Draws the same picture over and over, as heavy as the card can take without stalling. Answers steps per second. */
 async function pictures(canvas, ms) {

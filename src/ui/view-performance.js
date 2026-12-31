@@ -5,6 +5,7 @@ import { heatLevel, speedKey, usualSpeed } from '../shared/analyze.js';
 import { band } from './parts.js';
 import { donut } from './temp-modes.js';
 import { tableButton } from './table.js';
+import { spacePanel } from './space.js';
 
 const TEST = 512 * 1024 * 1024, base = (s) => (s ?? '').toLowerCase().replace(/^nvidia |^amd /, '');
 /** The graphics cards: the ones that answer with live figures, and the ones that are only known by name. */
@@ -51,7 +52,7 @@ export function performanceView() {
   }
   const move = (dx, dy) => { const ids = [...rows.keys()], to = ids[ids.indexOf(S.drive) + (dy || dx)]; if (to) { pick(to); rows.get(to).b.scrollIntoView({ block: 'nearest' }); } };
   send({ type: 'watch', on: true }); build();
-  return { el: h('div', { class: 'performance' }, list, detail), update, speed: () => page.speed?.(), move, test: () => detail.querySelector('.bench button:not(:disabled)')?.click(), destroy() { page.destroy(); send({ type: 'watch', on: false }); } };
+  return { el: h('div', { class: 'performance' }, list, detail), update, speed: () => page.speed?.(), space: () => page.space?.(), move, test: () => detail.querySelector('.bench button:not(:disabled)')?.click(), destroy() { page.destroy(); send({ type: 'watch', on: false }); } };
 }
 const cpuNow = () => (S.live?.cores?.length ? S.live.cores.reduce((a, b) => a + b, 0) / S.live.cores.length : S.load.cpu);
 const gpuNow = (id) => S.live?.gpus?.find((x) => x.id === id);
@@ -183,5 +184,6 @@ function drivePage(id) {
     ].filter(Boolean));
   }
   speed();
-  return { el: [h('div', { class: 'stack' }, chart.el, rows.el), h('div', { class: 'pair' }, test, facts)], update, speed, destroy: () => chart.destroy() };
+  const fills = spacePanel(get);
+  return { el: [h('div', { class: 'stack' }, chart.el, rows.el), h('div', { class: 'pair' }, test, facts), fills.el], update, speed, space: fills.draw, destroy: () => chart.destroy() };
 }

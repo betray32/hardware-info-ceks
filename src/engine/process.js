@@ -79,8 +79,16 @@ async function runTest({ id, root }) {
   finally { test = null; due.space = 0; }
 }
 
+let looking = null;
+/** Looks at what fills a drive. It only reads, and it can be stopped at any moment. */
+async function runSpace({ id, root }) {
+  const s = known.get(id); if (looking || !s?.volumes.some((v) => v.root === root)) return;
+  looking = new AbortController(); const say = (m) => port?.postMessage({ type: 'space', id, root, ...m });
+  try { const { measure } = await import('./space.js'); say({ result: await measure(root, { spins: s.disk.kind === 'hdd', signal: looking.signal, onProgress: (seen) => say({ seen }) }) }); }
+  catch (e) { say({ error: e.message === 'stopped' ? 'stopped' : 'failed' }); } finally { looking = null; }
+}
 async function answer({ ask, id, data }) {
-  if (ask === 'quit') { test?.abort(); for (let i = 0; test && i < 40; i++) await new Promise((r) => setTimeout(r, 50)); return process.exit(0); }
+  if (ask === 'quit') { test?.abort(); looking?.abort(); for (let i = 0; test && i < 40; i++) await new Promise((r) => setTimeout(r, 50)); return process.exit(0); }
   if (ask === 'awake') { for (const s of known.values()) s.last = null; for (const k in due) due[k] = 0; return; }
   try {
     let value;
@@ -99,6 +107,8 @@ process.parentPort.on('message', (e) => {
     if (data.type === 'watch') { if (data.on && !watching) safe(each, null); watching = data.on === true; }
     if (data.type === 'speed') runTest(data);
     if (data.type === 'stop') test?.abort();
+    if (data.type === 'space') runSpace(data);
+    if (data.type === 'space-stop') looking?.abort();
   });
   port.start(); beat();
 });

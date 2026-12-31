@@ -155,6 +155,9 @@ const calls = {
     win.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
   },
   full: (on) => win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen()),
+  /** Shows a file where it is. It never opens it, and never reaches another computer. */
+  reveal: (file) => { const p = String(file ?? ''); if (!path.isAbsolute(p) || /^[\\/]{2}/.test(p) || !fs.existsSync(p)) return false; shell.showItemInFolder(path.normalize(p)); return true; },
+  ceksize: (root) => links.ceksize(String(root ?? '')),
   /** Only the report that was just saved can be opened: the window never says a path. */
   'open-saved': async (what) => { if (!saved || !fs.existsSync(saved)) return false; if (what === 'folder') { shell.showItemInFolder(saved); return true; } return !(await shell.openPath(saved)); },
   pdf: async (name) => {
