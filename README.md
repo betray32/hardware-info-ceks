@@ -56,7 +56,7 @@ They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac
 
 ## Build it
 
-There are no published downloads yet. You need [Node.js](https://nodejs.org) 22.12 or newer.
+There are no published downloads yet. You need [Node.js](https://nodejs.org) 22.15 or newer.
 
 ```sh
 git clone https://github.com/betray32/hardware-info-ceks.git

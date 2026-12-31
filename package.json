@@ -10,7 +10,7 @@
   "homepage": "https://github.com/betray32/hardware-info-ceks",
   "repository": { "type": "git", "url": "git+https://github.com/betray32/hardware-info-ceks.git" },
   "license": "MIT",
-  "engines": { "node": ">=22.12.0" },
+  "engines": { "node": ">=22.15.0" },
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",

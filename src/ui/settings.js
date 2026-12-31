@@ -38,7 +38,7 @@ export function settingsDialog(again = false, to = null) {
 function keyMap() {
   const { t } = S.L, mod = { alt: S.mac ? '⌥' : 'Alt', shift: S.mac ? '⇧' : 'Shift' }, of = (c) => KEYS.filter((k) => k.cap === c);
   const name = (k) => t('k_' + k.id, k.id === 'section' || k.id === 'only' ? t('s_' + k.arg) : k.id === 'page' ? t(k.arg) : k.arg);
-  const caps = new Map(), say = h('div', { class: 'key-say', role: 'status' }), hint = () => say.replaceChildren(h('span', { class: 'quiet', text: t('keysHint') }));
+  const caps = new Map(), say = h('div', { class: 'key-say', role: 'status' }), hint = () => say.replaceChildren(h('span', { class: 'quiet', text: t('keysHint').replace('Alt', mod.alt) }));
   const tell = (c) => {
     for (const [n, b] of caps) b.classList.toggle('lit', n === c);
     const mine = of(c); if (!mine.length) return hint();
