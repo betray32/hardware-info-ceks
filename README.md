@@ -53,7 +53,7 @@ They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac
 | RAM temperature | With the sensor reader, if the modules have a sensor | No |
 | Fans | NVIDIA, the rest with the sensor reader | Yes, if the Mac has them |
 
-**The sensor reader** is optional and off by default. Windows only lets administrators read the CPU and board sensors, so *Turn on* installs a small helper, built on [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), and the [PawnIO](https://pawnio.eu) driver. Windows asks for permission once. The helper only sends readings and takes no commands. Turning it off in Settings or uninstalling the app removes it. PawnIO stays, because other programs may use it, and has its own entry in the list of installed apps.
+**The sensor reader** is optional and off by default. The app asks about it once, the first time it opens. Windows only lets administrators read the CPU and board sensors, so *Turn on* installs a small helper, built on [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), and the [PawnIO](https://pawnio.eu) driver. Windows asks for permission once. The helper only sends readings and takes no commands. Turning it off in Settings or uninstalling the app removes it. PawnIO stays, because other programs may use it, and has its own entry in the list of installed apps.
 
 ## Build it
 

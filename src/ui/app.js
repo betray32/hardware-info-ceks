@@ -7,6 +7,7 @@ import { hardwareView } from './view-hardware.js';
 import { reportView, review } from './view-report.js';
 import { settingsDialog, settingsKey } from './settings.js';
 import { draw, noticed } from './notice.js';
+import { welcome } from './welcome.js';
 import { KEYS, match, written } from './keys.js';
 import { LIMITS, SECTIONS, sources, toggled } from '../shared/sections.js';
 
@@ -133,6 +134,7 @@ async function sample(m) {
   readings++; found();
   if (!S.report && S.hw && S.hwState === 'ready' && readings > 2 && S.view !== 'report') review();
   if (first) { splashDone(); render(); loadHardware(); } else if ((sources && (S.view === 'temperature' || S.view === 'performance')) || (was !== S.drive && S.view === 'performance')) render(); else current?.update?.(true);
+  welcome();
 }
 window.addEventListener('message', (e) => {
   if (e.data !== 'engine-port' || !e.ports[0]) return;

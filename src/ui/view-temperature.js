@@ -85,7 +85,7 @@ function fanPanel() {
   const rows = new Map(), el = h('section', { class: 'panel fans' }, h('h2', { text: t('fans') }));
   const row = h('div', { class: 'fan-row' });
   for (const x of mine) {
-    const blades = icon('fan'); blades.replaceChildren(); blades.setAttribute('class', 'blades'); blades.innerHTML = '<g fill="currentColor"><path d="M12 12C9 9 9 4 12.500 2.500 16 3.500 15 8 12 12z"/><path d="M12 12c3-3 8-3 9.500.500C20.500 16 16 15 12 12z"/><path d="M12 12c3 3 3 8-.500 9.500C8 20.500 9 16 12 12z"/><path d="M12 12c-3 3-8 3-9.500-.500C3.500 8 8 9 12 12z"/></g>';
+    const blades = fanPicture();
     const spin = blades.animate({ transform: ['rotate(0)', 'rotate(360deg)'] }, { duration: 1600, iterations: Infinity }); spin.pause();
     const value = h('strong'), e = h('div', { class: 'fan' }, blades, h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name || t('fan') })));
     rows.set(x.id, { spin, value }); row.append(e);
@@ -107,6 +107,7 @@ function sensorsOffer() {
   const { t } = S.L, b = h('button', { class: 'plain outlined', text: t('sensorsOn'), onclick: () => switchSensors(true, b) });
   return h('div', { class: 'offer' }, icon('cpu'), h('div', {}, h('b', { text: t('sensorsTitle') }), h('p', { text: t('sensorsText') })), b);
 }
+export function fanPicture() { const blades = icon('fan'); blades.replaceChildren(); blades.setAttribute('class', 'blades'); blades.innerHTML = '<g fill="currentColor"><path d="M12 12C9 9 9 4 12.500 2.500 16 3.500 15 8 12 12z"/><path d="M12 12c3-3 8-3 9.500.500C20.500 16 16 15 12 12z"/><path d="M12 12c3 3 3 8-.500 9.500C8 20.500 9 16 12 12z"/><path d="M12 12c-3 3-8 3-9.500-.500C3.500 8 8 9 12 12z"/></g>'; return blades; }
 export async function switchSensors(on, button) {
   const { t } = S.L; button.disabled = true; button.replaceChildren(spinner(16), t('sensorsWait'));
   const r = await host.call('reader-change', on).catch(() => ({ result: 'failed', enabled: S.reader.enabled }));
