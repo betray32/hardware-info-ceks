@@ -16,7 +16,7 @@ if (process.env.CEKTEMP_PROFILE) app.setPath('userData', process.env.CEKTEMP_PRO
 protocol.registerSchemesAsPrivileged([{ scheme: 'cektemp', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.setAppUserModelId('com.betray32.cektemp');
 
-let leaving = Promise.resolve();
+let leaving = Promise.resolve(), size = [1260, 820];
 let win = null, engine = null, settings = null, latest = null, hw = null;
 const reader = new Reader((r) => watchReader(r)), warned = new Map();
 const words = () => language(resolve(settings.all.lang, app.getLocale()), settings.all.units === 'f');
@@ -100,6 +100,14 @@ const calls = {
   reader: () => (reader.last && Date.now() - reader.last.at < 8000 ? reader.last : null),
   'reader-change': async (on) => ({ result: await reader.change(on === true), enabled: reader.enabled }),
   'restart-engine': () => { if (!engine && win) startEngine(); },
+  /** A small window for a corner, and back to the size it had. */
+  small: () => {
+    if (win.isFullScreen()) win.setFullScreen(false); if (win.isMaximized()) win.unmaximize();
+    const now = win.getBounds(), small = now.width <= 720; if (!small) size = [now.width, now.height];
+    const [width, height] = small ? size : [420, 460], area = screen.getDisplayMatching(now).workArea;   // the right edge stays where it is
+    win.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
+  },
+  full: () => win.setFullScreen(!win.isFullScreen()),
   pdf: async (name) => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return false;

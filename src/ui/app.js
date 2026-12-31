@@ -1,12 +1,13 @@
 import { h, icon, put } from './dom.js';
 import { art, mark } from './art.js';
 import { language, resolve } from './i18n.js';
-import { temperatureView } from './view-temperature.js';
+import { temperatureView, watch } from './view-temperature.js';
 import { performanceView } from './view-performance.js';
 import { hardwareView } from './view-hardware.js';
 import { reportView, review } from './view-report.js';
-import { settingsDialog } from './settings.js';
-import { LIMITS, sources } from '../shared/sections.js';
+import { settingsDialog, settingsKey } from './settings.js';
+import { KEYS, match, written } from './keys.js';
+import { LIMITS, SECTIONS, sources, toggled } from '../shared/sections.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEWS = { temperature: temperatureView, performance: performanceView, hardware: hardwareView, report: reportView };
@@ -27,7 +28,7 @@ export const watched = () => sources(S);
 export const partName = (x) => (x.kind === 'cpu' ? chipName(x) : x.name || (x.kind === 'memory' && S.hw ? `${S.L.f.memory(S.hw.memory.total)} ${S.hw.memory.modules[0]?.type ?? ''}`.trim() : S.L.t(x.kind)));
 /** Keeps the window over the others. */
 export async function pin(on) { await save({ top: on }); pinned(); toast(S.L.t(S.settings.top ? 'pinOn' : 'pinOff')); }
-function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = t('top'); b.setAttribute('aria-label', t('top')); }
+function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = `${t('top')} (T)`; b.setAttribute('aria-label', t('top')); }
 
 export async function save(patch) { S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
 let toastTimer;
@@ -38,8 +39,8 @@ export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 
 // ---------- drawing the page ----------
 function bar() {
   const { t } = S.L;
-  $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, onclick: () => go(v) }, icon(v), h('span', { text: t(v), title: t(v) }))));
-  $('pin').replaceChildren(icon('pin')); pinned(); $('gear').replaceChildren(icon('gear')); $('gear').title = t('settings'); $('gear').setAttribute('aria-label', t('settings'));
+  $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, title: `${t(v)} (${written(KEYS.find((k) => k.id === 'page' && k.arg === v), S.mac)})`, onclick: () => go(v) }, icon(v), h('span', { text: t(v) }), hintFor('page', v))));
+  $('pin').replaceChildren(icon('pin')); pinned(); $('gear').replaceChildren(icon('gear')); $('gear').title = `${t('settings')} (G)`; $('gear').setAttribute('aria-label', t('settings'));
   document.documentElement.lang = S.L.code; badge();
 }
 /** How many things to improve, next to the report's name. */
@@ -64,9 +65,9 @@ export function change(kind, fn) {
   return move.finished.catch(() => {}).then(() => { if (root.dataset.change === kind) delete root.dataset.change; });
 }
 export function go(view, focus = false) {
-  if (view === S.view) return;
+  if (view === S.view) return Promise.resolve();
   const names = Object.keys(VIEWS), back = names.indexOf(view) < names.indexOf(S.view);
-  change(back ? 'back' : 'next', () => { S.view = view; render(); if (focus) $('tab-' + view).focus(); });
+  return change(back ? 'back' : 'next', () => { S.view = view; render(); if (focus) $('tab-' + view).focus(); });
 }
 /** The new language comes in behind a line of light. */
 export async function setLanguage(lang) {
@@ -74,6 +75,30 @@ export async function setLanguage(lang) {
   const edge = $('edge'); if (motion() && !document.hidden) edge.animate({ transform: ['translateX(-20vw)', 'translateX(110vw)'], opacity: [1, 1] }, { duration: 850, easing: 'cubic-bezier(.5,0,.3,1)' });
   return change('language', () => { render(); if ($('dialog').open) settingsDialog(true); });
 }
+
+// ---------- shortcuts ----------
+/** The key of something, shown over it while Alt is held down. */
+export const hintFor = (id, arg) => h('kbd', { class: 'hint', 'aria-hidden': 'true', text: written(KEYS.find((k) => k.id === id && k.arg === arg), S.mac) });
+const DO = {
+  section: (s) => temperature(() => watch(toggled(S.settings.show, s))), only: (s) => temperature(() => watch([s])), all: () => temperature(() => watch(SECTIONS)),
+  page: (v) => go(v), before: () => step(-1), after: () => step(1),
+  move: ([x, y]) => current?.move?.(x, y),
+  analyze: async () => { await go('report'); current?.run?.(); }, speed: async () => { await go('performance'); current?.test?.(); }, versions: async () => { await go('hardware'); current?.check?.(); },
+  units: async () => { await save({ units: S.settings.units === 'c' ? 'f' : 'c' }); await change('fade', render); }, language: () => setLanguage(S.L.code === 'es' ? 'en' : 'es'),
+  top: () => pin(!S.settings.top), small: () => host.call('small'), full: () => host.call('full'), settings: () => settingsDialog(), map: () => settingsDialog(false, 'keys'),
+};
+const step = (n) => { const v = Object.keys(VIEWS); return go(v[(v.indexOf(S.view) + n + v.length) % v.length]); };
+const temperature = async (fn) => { await go('temperature'); return fn(); };
+export const press = (k) => DO[k.id](k.arg);
+const held = (on) => document.documentElement.classList.toggle('keys', on);
+window.addEventListener('keydown', (e) => {
+  if (!S.settings || e.defaultPrevented) return;
+  if ($('dialog').open) return settingsKey(e);
+  held(e.key === 'Alt');
+  const k = match(e); if (!k || (e.repeat && !k.repeat)) return;
+  e.preventDefault(); press(k);
+});
+window.addEventListener('keyup', (e) => { if (e.key === 'Alt') { held(false); e.preventDefault(); } }); window.addEventListener('blur', () => held(false));
 
 // ---------- what the engine says ----------
 function remember(id, at, values) {
@@ -180,5 +205,5 @@ $('mark').innerHTML = mark();
 $('gear').addEventListener('click', () => settingsDialog()); $('pin').addEventListener('click', () => pin(!S.settings.top));
 $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) $('dialog').close(); });
 $('tabs').addEventListener('keydown', (e) => { const n = Object.keys(VIEWS), i = n.indexOf(S.view), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n.length - 1 }[e.key]; if (to != null) { e.preventDefault(); go(n[(to + n.length) % n.length], true); } });
-window.addEventListener('keydown', (e) => { const n = Number(e.key); if ((e.ctrlKey || e.metaKey) && n >= 1 && n <= 4 && !$('dialog').open) { e.preventDefault(); go(Object.keys(VIEWS)[n - 1]); } if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); if (!$('dialog').open) settingsDialog(); } });
+window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); if (!$('dialog').open) settingsDialog(); } });
 splash(); if (!S.sampled) render();

@@ -77,3 +77,11 @@ test('settings survive a damaged file and refuse nonsense', () => {
     fs.writeFileSync(f, '{broken'); assert.equal(new Settings(f).all.lang, 'auto');
   } finally { fs.rmSync(dir, { recursive: true }); }
 });
+test('shortcuts', async () => {
+  const { KEYS, match, written } = await import('../src/ui/keys.js'), key = (key, code, o = {}) => match({ key, code, ...o });
+  assert.deepEqual([key('1', 'Digit1').arg, key('¡', 'Digit1', { altKey: true }).arg, key('!', 'Digit1', { shiftKey: true }).id, key('4', 'Numpad4').arg], ['disks', 'temperature', 'only', 'gpu']);
+  assert.equal(key('W', 'KeyW').id, 'move', 'with caps lock on'); assert.equal(key('ц', 'KeyW').id, 'move', 'on another alphabet'); assert.equal(key('F1', 'F1').id, 'map');
+  for (const e of [['r', 'KeyR', { ctrlKey: true }], ['r', 'KeyR', { metaKey: true }], ['®', 'KeyR', { altKey: true }], ['F4', 'F4', { altKey: true }], ['9', 'Digit9'], ['Enter', 'Enter']]) assert.equal(key(...e), null, e[0]);
+  assert.equal(new Set(KEYS.map((k) => written(k, false))).size, KEYS.length, 'no key does two things');
+  for (const code of ['en', 'es']) for (const k of KEYS) assert.ok(('k_' + k.id) in LANGS[code] && ('kg_' + k.group) in LANGS[code], k.id);
+});

@@ -58,5 +58,11 @@ export function reportView() {
       h('div', { class: 'body' }, list, h('section', { class: 'care' }, h('h2', { text: t('care') }), h('ul', {}, care.map((c) => { const [title, text] = S.L.t(c.id); return h('li', {}, icon('care'), h('div', {}, h('b', { text: title }), h('p', { text })), c.action ? h('button', { class: 'plain outlined', text: t('act_' + c.action), onclick: () => act(c.action) }) : null); })))));
   }
   if (running) el.replaceChildren(h('div', { class: 'scan' }, spinner(72), h('h1', { text: t('analyzing') }))); else if (S.report) show(false); else idle();
-  return { el };
+  /** Goes through what was found, one card at a time. */
+  let at = -1;
+  function move(dx, dy) {
+    const cards = [...el.querySelectorAll('.finding, .care li')]; if (!cards.length) return; at = Math.min(cards.length - 1, Math.max(0, at + (dy || dx)));
+    cards.forEach((c, i) => c.classList.toggle('here', i === at)); cards[at].scrollIntoView({ block: 'nearest', behavior: motion() ? 'smooth' : 'auto' });
+  }
+  return { el, move, run };
 }

@@ -1,7 +1,7 @@
 import { h, icon, put } from './dom.js';
 import { Dial } from './dial.js';
 import { Chart } from './chart.js';
-import { S, change, motion, partName, render, save, spinner, toast, watched } from './app.js';
+import { S, change, hintFor, motion, partName, render, save, spinner, toast, watched } from './app.js';
 import { heatLevel } from '../shared/analyze.js';
 import { SECTIONS, toggled } from '../shared/sections.js';
 import { tableButton } from './table.js';
@@ -30,6 +30,11 @@ export function temperatureView() {
   }
   strip.addEventListener('keydown', (e) => { const ids = [...small.keys()], i = ids.indexOf(S.selected), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); pick(ids[(i + d + ids.length) % ids.length]); small.get(S.selected).b.focus(); } });
 
+  /** One dial to a side, or to the row above or below. */
+  function move(dx, dy) {
+    const all = [...small.values()].map((x) => x.b), i = [...small.keys()].indexOf(S.selected), top = all[0].offsetTop, wide = Math.max(1, all.filter((b) => b.offsetTop === top).length), to = i + dx + dy * wide;
+    if (all[to]) { pick([...small.keys()][to]); all[to].scrollIntoView({ block: 'nearest' }); }
+  }
   function pick(id) { if (id === S.selected) return; S.selected = id; build(); update(false); }
   function build() {
     const x = now(); hero = new Dial(x.kind, true); stage.replaceChildren(hero.el);
@@ -58,16 +63,20 @@ export function temperatureView() {
   }
   const fans = fanPanel();
   build();
-  return { el: h('div', { class: 'temperature' }, sections(), h('section', { class: 'hero' }, stage, h('div', { class: 'words' }, name, where, limit, use, extremes)), h('div', { class: 'side' }, history, strip), fans.el ?? ''), update, destroy: () => chart.destroy() };
+  return { el: h('div', { class: 'temperature' }, sections(), h('section', { class: 'hero' }, stage, h('div', { class: 'words' }, name, where, limit, use, extremes)), h('div', { class: 'side' }, history, strip), fans.el ?? ''), update, move, destroy: () => chart.destroy() };
 }
 
+/** Changes what is watched. The focus stays where it was when a button asked for it. */
+export async function watch(show, focus = null) {
+  if (show.join() === S.settings.show.join()) return void (show.length === 1 && toast(S.L.t('lastSection')));
+  await save({ show }); await change('fade', render); if (focus) document.querySelector(`[data-section=${focus}]`)?.focus();
+}
 /** The buttons that choose what to watch. Any mix works, and it is kept for next time. */
 function sections() {
   const { t } = S.L, NAMES = { disks: 'storage', cpu: 'cpu', memory: 'memory', gpu: 'gpu' };
-  const set = async (show, focus) => { await save({ show }); await change('fade', render); document.querySelector(`[data-section=${focus}]`)?.focus(); };
   return h('div', { class: 'sections', role: 'group', 'aria-label': t('watching') }, SECTIONS.map((x) => { const on = S.settings.show.includes(x);
-    return h('button', { 'data-section': x, 'aria-pressed': String(on), title: on && S.settings.show.length === 1 ? t('lastSection') : null, onclick: () => { const next = toggled(S.settings.show, x); if (next === S.settings.show) toast(t('lastSection')); else set(next, x); } }, icon(NAMES[x]), t('s_' + x)); }),
-    S.settings.show.length < SECTIONS.length ? h('button', { class: 'everything', 'data-section': 'all', text: t('s_all'), onclick: () => set(SECTIONS, SECTIONS[0]) }) : null);
+    return h('button', { 'data-section': x, 'aria-pressed': String(on), title: on && S.settings.show.length === 1 ? t('lastSection') : null, onclick: () => watch(toggled(S.settings.show, x), x) }, icon(NAMES[x]), t('s_' + x), hintFor('section', x)); }),
+    S.settings.show.length < SECTIONS.length ? h('button', { class: 'everything', 'data-section': 'all', text: t('s_all'), onclick: () => watch(SECTIONS, SECTIONS[0]) }) : null);
 }
 
 function fanPanel() {

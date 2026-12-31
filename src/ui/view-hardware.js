@@ -47,9 +47,10 @@ export function hardwareView() {
     if ((p.versions ?? []).some((v) => v.state === 'old')) b.append(h('i', { class: 'fresh', title: t('updateReady') }));
     nodes.set(id, b); map.append(b);
   }
+  function move(dx, dy) { const [, c, r] = MAP.find(([id]) => id === S.part), next = MAP.find(([id, x, y]) => nodes.has(id) && x === c + dx && y === r + dy); if (next) { pick(next[0]); nodes.get(next[0]).scrollIntoView({ block: 'nearest' }); } return next; }
   map.addEventListener('keydown', (e) => {
-    const [, c, r] = MAP.find(([id]) => id === S.part), d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
-    const next = MAP.find(([id, x, y]) => nodes.has(id) && x === c + d[0] && y === r + d[1]); if (next) { pick(next[0]); nodes.get(next[0]).focus(); }
+    const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (!d) return; e.preventDefault();
+    const next = move(...d); if (next) nodes.get(next[0]).focus();
   });
   /** Traces with the bends of a circuit board, from the processor to each part. */
   function wire() {
@@ -96,5 +97,5 @@ export function hardwareView() {
   show();
   const busy = S.latestState === 'loading', check = h('button', { class: 'primary', disabled: busy, onclick: () => { loadLatest(); check.disabled = true; check.replaceChildren(spinner(16), t('checking')); for (const id of ['graphics', 'system']) if (S.part === id) { Object.assign(all, parts()); show(); } } }, busy ? [spinner(16), t('checking')] : t('checkLatest'));
   const foot = h('footer', {}, check, h('span', { class: 'quiet', text: S.latest ? `${t('checkedAt', f.when(S.latest.at))}. ${t('privacy')}` : t('privacy') }));
-  return { el: h('div', { class: 'hardware' }, h('div', { class: 'board-side' }, map, foot), detail), destroy: () => size.disconnect() };
+  return { el: h('div', { class: 'hardware' }, h('div', { class: 'board-side' }, map, foot), detail), move, check: () => check.click(), destroy: () => size.disconnect() };
 }

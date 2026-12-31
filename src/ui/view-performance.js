@@ -55,6 +55,8 @@ export function performanceView() {
         line(t('reallocated'), x?.reallocated == null ? null : f.n(x.reallocated)), line(t('pending'), x?.pending == null ? null : f.n(x.pending)), line(t('mediaErrors'), x?.mediaErrors == null ? null : f.n(x.mediaErrors)), line(t('unsafe'), x?.unsafe == null ? null : f.n(x.unsafe))));
   }
   let drawn = null;
+  const move = (dx, dy) => { const ids = [...rows.keys()], to = ids[ids.indexOf(S.drive) + (dy || dx)]; if (to) { pick(to); rows.get(to).b.scrollIntoView({ block: 'nearest' }); } };
+  const test = () => bench.querySelector('button:not(:disabled)')?.click();   // starts it, or stops the one that is running
   function speed() {
     const d = now(), root = d.volumes[0]?.root ?? '', mine = S.speed?.id === d.id ? S.speed : null, last = S.settings.speeds[speedKey(d)], usual = usualSpeed(d);
     bench.dataset.root = root;
@@ -78,5 +80,5 @@ export function performanceView() {
     ].filter(Boolean));
   }
   build();
-  return { el: h('div', { class: 'performance' }, list, detail), update, speed, destroy: () => chart.destroy() };
+  return { el: h('div', { class: 'performance' }, list, detail), update, speed, move, test, destroy: () => chart.destroy() };
 }
