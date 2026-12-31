@@ -48,7 +48,7 @@ export class Chart {
     if (limit) { const at = Math.round(y(this.line)); this.top.setAttribute('y1', at); this.top.setAttribute('y2', at); this.mark.style.top = `${at}px`; put(this.mark, this.limitText); }
     this.wait.hidden = !this.waitText || (seen.length > 1 && this.end - seen[0].at > 45000); put(this.wait, this.waitText ?? '');
     const marks = [4, 3, 2, 1, 0].map((i) => this.format(lo + (hi - lo) * i / 4)); if (this.axis.dataset.now !== marks.join()) { this.axis.dataset.now = marks.join(); this.axis.replaceChildren(...marks.map((m) => h('span', { text: m }))); }
-    this.#slide?.cancel(); this.#slide = slide ? this.moving.animate({ transform: ['translateX(0)', `translateX(${-step}px)`] }, { duration: this.step * 1000, fill: 'forwards' }) : null;
+    this.#slide?.cancel(); this.#slide = slide ? this.moving.animate({ transform: ['translateX(0)', `translateX(${-step}px)`] }, { duration: this.step * 1000, fill: 'forwards', easing: this.step < 5 ? 'linear' : `steps(${Math.max(1, Math.round(step * dpr))})` }) : null;
     if (this.#hover != null) this.#point(this.#hover);
   }
   #point(x) {

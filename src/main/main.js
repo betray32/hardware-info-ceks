@@ -112,6 +112,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else if (app.isReady()) createWindow(); });
   app.on('window-all-closed', () => leaving.then(() => app.quit()));
+  let ready = false; app.on('will-quit', (e) => { if (ready) return; e.preventDefault(); leaving.then(() => { ready = true; app.quit(); }); });
   app.whenReady().then(() => {
     settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
     nativeTheme.themeSource = 'dark';

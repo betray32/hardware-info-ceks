@@ -31,7 +31,8 @@ function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-presse
 
 export async function save(patch) { S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
 let toastTimer;
-export function toast(text) { const e = $('toast'); put(e, text); e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 4000); }
+export function toast(text) { const e = $('toast'); e.hidePopover(); e.showPopover();   // over the settings too
+  put(e, text); e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 4000); }
 export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 'aria-hidden': 'true', style: `--s:${size}px` }); e.append(h('i'), h('i'), h('i')); return e; };
 
 // ---------- drawing the page ----------

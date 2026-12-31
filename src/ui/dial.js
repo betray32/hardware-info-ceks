@@ -23,6 +23,8 @@ function drawing(kind) {
 export class Dial {
   #turn = null; #rate = -1;
   constructor(kind, big = false) {
+    // The small ones move only for real work. Turning them all, all the time, costs more than everything else here.
+    this.floor = big ? .002 : kind === 'hdd' || kind === 'gpu' ? .08 : kind === 'memory' ? 2 : .4;
     this.kind = kind;
     this.fill = s('path', { class: 'fill', d: arc(R, 135, 135 + SWEEP), pathLength: 100 });
     this.number = h('strong'); this.word = h('span');
@@ -39,7 +41,7 @@ export class Dial {
     this.fill.style.strokeDashoffset = String(100 - part * 100);
     put(this.number, used ? `${Math.round(load * 100)}%` : temp == null ? '–' : `${f.degrees(temp)}°`);
     put(this.word, used ? t('inUse') : temp == null ? t(asleep ? 'asleep' : 'noSensor') : t(level));
-    const rate = !motion || work < .002 ? 0 : Math.round((.25 + Math.sqrt(work) * 2.2) * 10) / 10;
+    const rate = !motion || work < this.floor ? 0 : Math.round((.25 + Math.sqrt(work) * 2.2) * 10) / 10;
     if (rate === this.#rate) return; this.#rate = rate;
     if (this.#turn) { if (rate) { this.#turn.updatePlaybackRate(rate); if (this.#turn.playState !== 'running') this.#turn.play(); } else this.#turn.pause(); }
     else { this.rotor.classList.toggle('busy', rate > 0); this.rotor.style.setProperty('--pace', `${(1.8 / Math.max(rate, .4)).toFixed(2)}s`); }
