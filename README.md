@@ -1,0 +1,97 @@
+<p align="center"><img src="docs/banner.svg" alt="CekTemp+, know how your hardware is doing. Animated dials for drives, CPU, RAM and GPU." width="100%"></p>
+
+CekTemp+ is a desktop app for Windows and macOS. It shows the temperature and speed of your drives, watches the CPU, RAM, GPU and fans, draws a map of your hardware, and tells you what is worth improving. In English and Spanish.
+
+![The Temperature page, with one large dial, a chart of the last ten minutes and a small dial for each part](docs/temperature.png)
+
+## What it does
+
+| Page | What you get |
+|---|---|
+| **Temperature** | A live dial per drive, CPU, RAM and GPU, in any mix you choose. Limits come from the maker when the part reports them. Ten minutes of history, fans, and a notice when something gets too hot. |
+| **Performance** | Read and write speed, active time, response time and queue of each drive. Health, wear and hours of use. A speed test that cleans up after itself. |
+| **Hardware** | Your computer as a circuit: processor, memory, graphics, screens, storage, board, network, sound and system. Pick a part to see its details and versions. |
+| **Report** | A check of eight areas with what to fix, what to improve and what is optional, in plain words. Saves as PDF. |
+
+<table>
+<tr><td width="50%"><img src="docs/performance.png" alt="Performance page"></td><td width="50%"><img src="docs/hardware.png" alt="Hardware page"></td></tr>
+<tr><td><img src="docs/report.png" alt="Report page"></td><td><img src="docs/shortcuts.png" alt="Keyboard map in Settings"></td></tr>
+</table>
+
+### Small and always on top
+
+Press <kbd>M</kbd> for a small window and <kbd>T</kbd> to keep it above everything else while you work or play.
+
+<img src="docs/small.png" alt="The small window with the CPU, RAM and GPU dials" width="420">
+
+## Shortcuts
+
+They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac) to see them in place, or press <kbd>H</kbd> for a live keyboard map.
+
+| Keys | Action |
+|---|---|
+| <kbd>1</kbd> to <kbd>4</kbd> | Show or hide drives, CPU, RAM, GPU |
+| <kbd>Shift</kbd> + <kbd>1</kbd> to <kbd>4</kbd> | Show only that section |
+| <kbd>0</kbd> | Show every section |
+| <kbd>Alt</kbd> / <kbd>⌥</kbd> + <kbd>1</kbd> to <kbd>4</kbd> | Go to a page |
+| <kbd>Q</kbd> <kbd>E</kbd> | Page before, page after |
+| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Move between items |
+| <kbd>R</kbd> <kbd>P</kbd> <kbd>V</kbd> | Analyze, test speed, look for newer versions |
+| <kbd>U</kbd> <kbd>L</kbd> | Switch °C and °F, switch language |
+| <kbd>T</kbd> <kbd>M</kbd> <kbd>F</kbd> | Always on top, small window, full screen |
+| <kbd>G</kbd> <kbd>H</kbd> | Settings, keyboard map |
+
+## What each system lets it read
+
+| | Windows | macOS |
+|---|---|---|
+| Drive temperature, health and speed | Yes | Yes, for the internal drive |
+| CPU and RAM use | Yes | Yes |
+| CPU temperature | With the sensor reader | Yes, on Apple silicon |
+| GPU temperature | NVIDIA, or with the sensor reader | Shares the chip's sensors |
+| RAM temperature | With the sensor reader, if the modules have a sensor | No |
+| Fans | NVIDIA, the rest with the sensor reader | Yes, if the Mac has them |
+
+**The sensor reader** is optional and off by default. Windows only lets administrators read the CPU and board sensors, so *Turn on* installs a small helper, built on [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), and the [PawnIO](https://pawnio.eu) driver. Windows asks for permission once. The helper only sends readings and takes no commands. Turning it off in Settings or uninstalling the app removes it. PawnIO stays, because other programs may use it, and has its own entry in the list of installed apps.
+
+## Build it
+
+There are no published downloads yet. You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+git clone https://github.com/betray32/hardware-info-ceks.git
+cd hardware-info-ceks
+npm install
+npm start        # run it
+npm test         # run the tests
+npm run dist     # make the installer for the system you are on, in dist/
+```
+
+The builds are not signed with a paid certificate. Windows may show SmartScreen: choose *More info*, then *Run anyway*. On a Mac, allow the app in *System Settings › Privacy & Security* after the first try.
+
+## How it is made
+
+- **No build step and no UI framework.** Plain JavaScript modules, CSS and SVG, so every dial and icon is sharp at any size.
+- **Native reads without native addons.** [koffi](https://koffi.dev) calls DeviceIoControl and NVML on Windows, and IOKit on macOS.
+- **A process of its own for the hardware.** Readings never block the window, and the app recovers if that process stops.
+- **A closed-in interface.** The window is sandboxed, has no access to Node, and loads nothing from the internet.
+
+```
+src/main     window, settings, permissions
+src/engine   sensors, drives, inventory, speed test
+src/shared   sections and the rules behind the report
+src/ui       pages, dials, charts, shortcuts, languages
+native       source of the optional Windows helper
+```
+
+## Privacy
+
+No account, no analytics. CekTemp+ goes online only when you ask it to look for newer versions, and it sends nothing about your computer. Windows Update and Apple's updater are asked through the system, just as when you check for updates yourself.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/betray32/hardware-info-ceks/issues). Pull requests are closed.
+
+## License
+
+[MIT](LICENSE). The Windows helper includes third-party parts under their own licenses, listed in [native/NOTICE.txt](native/NOTICE.txt). Type is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.

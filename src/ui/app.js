@@ -19,7 +19,7 @@ export const S = {
   disks: [], heat: [], load: {}, fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
   hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, part: 'cpu',
 };
-let port = null, current = null;
+let port = null, current = null, goal = null;   // goal: the page being gone to, which a quick second press starts from
 export const motion = () => S.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const send = (m) => port?.postMessage(m);
 export const chipName = (x) => x.name || S.hw?.cpu.name || S.L.t('chip');
@@ -30,7 +30,7 @@ export const partName = (x) => (x.kind === 'cpu' ? chipName(x) : x.name || (x.ki
 export async function pin(on) { await save({ top: on }); pinned(); toast(S.L.t(S.settings.top ? 'pinOn' : 'pinOff')); }
 function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = `${t('top')} (T)`; b.setAttribute('aria-label', t('top')); }
 
-export async function save(patch) { S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
+export async function save(patch) { S.settings = { ...S.settings, ...patch }; S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
 let toastTimer;
 export function toast(text) { const e = $('toast'); e.hidePopover(); e.showPopover();   // over the settings too
   put(e, text); e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 4000); }
@@ -65,8 +65,8 @@ export function change(kind, fn) {
   return move.finished.catch(() => {}).then(() => { if (root.dataset.change === kind) delete root.dataset.change; });
 }
 export function go(view, focus = false) {
-  if (view === S.view) return Promise.resolve();
-  const names = Object.keys(VIEWS), back = names.indexOf(view) < names.indexOf(S.view);
+  goal ??= S.view; if (view === goal) return Promise.resolve();
+  const names = Object.keys(VIEWS), back = names.indexOf(view) < names.indexOf(goal); goal = view;
   return change(back ? 'back' : 'next', () => { S.view = view; render(); if (focus) $('tab-' + view).focus(); });
 }
 /** The new language comes in behind a line of light. */
@@ -87,7 +87,7 @@ const DO = {
   units: async () => { await save({ units: S.settings.units === 'c' ? 'f' : 'c' }); await change('fade', render); }, language: () => setLanguage(S.L.code === 'es' ? 'en' : 'es'),
   top: () => pin(!S.settings.top), small: () => host.call('small'), full: () => host.call('full'), settings: () => settingsDialog(), map: () => settingsDialog(false, 'keys'),
 };
-const step = (n) => { const v = Object.keys(VIEWS); return go(v[(v.indexOf(S.view) + n + v.length) % v.length]); };
+const step = (n) => { const v = Object.keys(VIEWS); return go(v[(v.indexOf(goal ?? S.view) + n + v.length) % v.length]); };
 const temperature = async (fn) => { await go('temperature'); return fn(); };
 export const press = (k) => DO[k.id](k.arg);
 const held = (on) => document.documentElement.classList.toggle('keys', on);
