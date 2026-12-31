@@ -87,7 +87,7 @@ function fanPanel() {
   for (const x of mine) {
     const blades = fanPicture();
     const spin = blades.animate({ transform: ['rotate(0)', 'rotate(360deg)'] }, { duration: 1600, iterations: Infinity }); spin.pause();
-    const value = h('strong'), e = h('div', { class: 'fan' }, blades, h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name || t('fan') })));
+    const value = h('strong'), e = h('div', { class: 'fan' }, blades, h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name?.replace(/^Fan #/, t('fan') + ' ') || t('fan') })));
     rows.set(x.id, { spin, value }); row.append(e);
   }
   if (mine.length) el.append(row);
@@ -111,5 +111,5 @@ export function fanPicture() { const blades = icon('fan'); blades.replaceChildre
 export async function switchSensors(on, button) {
   const { t } = S.L; button.disabled = true; button.replaceChildren(spinner(16), t('sensorsWait'));
   const r = await host.call('reader-change', on).catch(() => ({ result: 'failed', enabled: S.reader.enabled }));
-  S.reader.enabled = r.enabled; S.reader.last = null; toast(t(r.result === 'ok' ? (on ? 'sensorsReady' : 'sensorsGone') : r.result === 'no' ? 'sensorsNo' : 'sensorsFail')); render(); return r;
+  S.reader.enabled = r.enabled; S.reader.last = null; toast(t(r.result === 'ok' ? (on ? 'sensorsReady' : 'sensorsGone') : r.result === 'no' ? 'sensorsNo' : 'sensorsFail', r.code)); render(); return r;
 }

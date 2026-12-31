@@ -40,11 +40,11 @@ export class Reader {
       if (this.#on) this.#timer = setTimeout(() => this.#connect(), Math.min(1000 * this.#tries, 30000));
     });
   }
-  /** 'ok', 'no' when the permission was not given, or 'failed'. */
+  /** 'ok', 'no' when the permission was not given, or 'failed' with the step that did. */
   async change(on) {
     this.stop();
     const code = await run(path.join(folder(), 'CekTempSensors.exe'), [on ? 'enable' : 'disable']);
     this.start();
-    return code === 0 ? 'ok' : code === 3 ? 'no' : 'failed';
+    return { result: code === 0 ? 'ok' : code === 3 ? 'no' : 'failed', code };
   }
 }

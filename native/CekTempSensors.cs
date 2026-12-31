@@ -18,6 +18,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("CekTemp+ sensors")]
 [assembly: AssemblyVersion("1.0.0.0")]
@@ -60,7 +61,7 @@ static class Program
     static int Install(SecurityIdentifier user)
     {
         string setup = Path.Combine(Here, "PawnIO_setup.exe");
-        if (!LibreHardwareMonitorInstalled())
+        if (!DriverInstalled())
         {
             // Held open while it is checked and run, so it cannot be swapped in between.
             using (var file = new FileStream(setup, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -69,7 +70,7 @@ static class Program
                 if (BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant() != DriverHash) return 4;
                 Run(setup, "-install -silent", false);
             }
-            if (!LibreHardwareMonitorInstalled()) return 5;
+            for (int i = 0; !DriverInstalled(); i++) { if (i == 20) return 5; Thread.Sleep(500); }
         }
         // The task runs with administrator rights, so what it runs must be where only administrators can write.
         Stop();
@@ -86,7 +87,18 @@ static class Program
             + "<Actions Context=\"a\"><Exec><Command>\"" + System.Security.SecurityElement.Escape(Path.Combine(Home, "CekTempSensors.exe")) + "\"</Command><Arguments>read</Arguments></Exec></Actions></Task>", Encoding.Unicode);
         return Run(System32("schtasks.exe"), "/Create /F /TN \"" + Task + "\" /XML \"" + xml + "\"", false) == 0 ? 0 : 6;
     }
-    static bool LibreHardwareMonitorInstalled() { return LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled; }
+    /// The library looks for the driver once, when it is loaded, so right after installing it would still say no. This looks again.
+    static bool DriverInstalled()
+    {
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+            using (var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO"))
+            {
+                Version v;
+                if (key != null && Version.TryParse(key.GetValue("DisplayVersion") as string, out v)) return true;
+            }
+        return false;
+    }
 
     static void Stop()
     {

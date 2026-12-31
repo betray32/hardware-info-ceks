@@ -109,7 +109,7 @@ const calls = {
   latest: async () => { const known = hw ?? settings.all.hw; if (!known) return null; latest = await ask('latest', known); return latest; },
   open: (name) => links.open(String(name), { hw: hw ?? settings.all.hw, latest }),
   reader: () => (reader.last && Date.now() - reader.last.at < 8000 ? reader.last : null),
-  'reader-change': async (on) => ({ result: await reader.change(on === true), enabled: reader.enabled }),
+  'reader-change': async (on) => ({ ...await reader.change(on === true), enabled: reader.enabled }),
   'restart-engine': () => { if (!engine && win) startEngine(); },
   /** A small window for a corner, and back to the size it had. */
   small: () => {
