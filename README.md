@@ -39,7 +39,7 @@ They work the same on both systems. Hold <kbd>Alt</kbd> (<kbd>⌥</kbd> on a Mac
 | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Move between items |
 | <kbd>R</kbd> <kbd>P</kbd> <kbd>V</kbd> | Analyze, test speed, look for newer versions |
 | <kbd>U</kbd> <kbd>L</kbd> | Switch °C and °F, switch language |
-| <kbd>T</kbd> <kbd>M</kbd> <kbd>F</kbd> | Always on top, small window, full screen |
+| <kbd>T</kbd> <kbd>M</kbd> <kbd>F</kbd> | Always on top, small window, full screen (<kbd>F11</kbd> too, <kbd>Esc</kbd> leaves) |
 | <kbd>G</kbd> <kbd>H</kbd> | Settings, keyboard map |
 
 ## What each system lets it read

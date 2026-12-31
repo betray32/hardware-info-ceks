@@ -6,7 +6,7 @@ import { performanceView } from './view-performance.js';
 import { hardwareView } from './view-hardware.js';
 import { reportView, review } from './view-report.js';
 import { settingsDialog, settingsKey } from './settings.js';
-import { draw } from './notice.js';
+import { draw, noticed } from './notice.js';
 import { KEYS, match, written } from './keys.js';
 import { LIMITS, SECTIONS, sources, toggled } from '../shared/sections.js';
 
@@ -16,7 +16,7 @@ const KEEP = 3600e3;   // an hour of readings
 
 /** Everything the views share. */
 export const S = {
-  settings: null, L: null, view: 'temperature', mac: false, screens: [], reader: { available: false, enabled: false },
+  settings: null, L: null, view: 'temperature', mac: false, full: false, screens: [], reader: { available: false, enabled: false },
   disks: [], heat: [], load: {}, fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
   hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, part: 'cpu',
 };
@@ -30,6 +30,9 @@ export const partName = (x) => (x.kind === 'cpu' ? chipName(x) : x.name || (x.ki
 /** Keeps the window over the others. */
 export async function pin(on) { await save({ top: on }); pinned(); toast(S.L.t(S.settings.top ? 'pinOn' : 'pinOff')); }
 function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = `${t('top')} (T)`; b.setAttribute('aria-label', t('top')); }
+
+/** The button says what it will do: fill the screen, or go back. */
+function filled() { const b = $('full'), text = S.L.t(S.full ? 'fullOff' : 'k_full'); b.replaceChildren(icon(S.full ? 'leave' : 'full'), hintFor('full')); b.title = `${text} (${S.full ? 'Esc' : 'F'})`; b.setAttribute('aria-label', text); document.documentElement.classList.toggle('full', S.full); }
 
 let saves = 0;
 export async function save(patch) {
@@ -45,7 +48,7 @@ export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 
 function bar() {
   const { t } = S.L;
   $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, title: `${t(v)} (${written(KEYS.find((k) => k.id === 'page' && k.arg === v), S.mac)})`, onclick: () => go(v) }, icon(v), h('span', { text: t(v) }), hintFor('page', v))));
-  $('pin').replaceChildren(icon('pin'), hintFor('top')); pinned(); $('gear').replaceChildren(icon('gear'), hintFor('settings')); $('gear').title = `${t('settings')} (G)`; $('gear').setAttribute('aria-label', t('settings'));
+  $('pin').replaceChildren(icon('pin'), hintFor('top')); pinned(); filled(); $('gear').replaceChildren(icon('gear'), hintFor('settings')); $('gear').title = `${t('settings')} (G)`; $('gear').setAttribute('aria-label', t('settings'));
   document.documentElement.lang = S.L.code; badge();
 }
 /** How many things to improve, next to the report's name. */
@@ -100,6 +103,7 @@ window.addEventListener('keydown', (e) => {
   if (!S.settings || e.defaultPrevented) return;
   if ($('dialog').open) return settingsKey(e);
   held(e.key === 'Alt');
+  if (e.key === 'Escape' && S.full && !noticed()) return void host.call('full', false);
   const k = match(e); if (!k || (e.repeat && !k.repeat)) return;
   e.preventDefault(); press(k);
 });
@@ -137,6 +141,7 @@ window.addEventListener('message', (e) => {
   pace(); if (S.sampled) render();
 });
 host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) { render(); splashDone(); } });
+host.on('full', (on) => { S.full = on; if (S.settings) filled(); });
 host.on('screens', (list) => { S.screens = list; if (S.view === 'hardware' && S.settings) render(); });
 const pace = () => send({ type: 'pace', slow: document.hidden });
 document.addEventListener('visibilitychange', () => { pace(); if (!document.hidden) current?.update?.(false); });
@@ -202,12 +207,12 @@ function splashDone() {
 }
 
 const boot = await host.call('start');
-Object.assign(S, { system: boot.system, mac: boot.mac, version: boot.version, screens: boot.screens, reader: boot.reader, settings: boot.settings, hw: boot.settings.hw, view: boot.settings.start });
+Object.assign(S, { system: boot.system, mac: boot.mac, full: boot.full, version: boot.version, screens: boot.screens, reader: boot.reader, settings: boot.settings, hw: boot.settings.hw, view: boot.settings.start });
 if (S.hw) S.hwState = 'refreshing';
 S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f');
 document.documentElement.classList.toggle('mac', S.mac); document.documentElement.classList.toggle('still', !motion());
 $('mark').innerHTML = mark();
-$('gear').addEventListener('click', () => settingsDialog()); $('pin').addEventListener('click', () => pin(!S.settings.top));
+$('gear').addEventListener('click', () => settingsDialog()); $('full').addEventListener('click', () => host.call('full')); $('pin').addEventListener('click', () => pin(!S.settings.top));
 $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) $('dialog').close(); });
 $('tabs').addEventListener('keydown', (e) => { const n = Object.keys(VIEWS), i = n.indexOf(S.view), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n.length - 1 }[e.key]; if (to != null) { e.preventDefault(); go(n[(to + n.length) % n.length], true); } });
 window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); if (!$('dialog').open) settingsDialog(); } });

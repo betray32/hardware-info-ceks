@@ -1,6 +1,6 @@
 // The app is made to stay open, so it keeps looking. When something new turns up, a small card says what it is.
 import { h, icon } from './dom.js';
-import { S, badge, go, loadHardware, motion, save } from './app.js';
+import { S, badge, go, loadHardware, motion, render, save } from './app.js';
 import { findings } from './view-report.js';
 import { keyOf, tell, untold } from '../shared/notices.js';
 
@@ -45,14 +45,16 @@ function arrive() {
   count();
   if (motion()) box.animate({ opacity: [0, 1], transform: ['translateY(24px) scale(.96)', 'none'] }, { duration: 420, easing: 'cubic-bezier(.2,1.2,.4,1)' });
 }
+export const noticed = () => !!shown;
 export function leave() {
   if (!shown) return; shown = null; timer?.cancel(); timer = null;
   const end = () => { if (!shown) { box.hidden = true; box.replaceChildren(); } };
   if (motion()) box.animate({ opacity: [1, 0], transform: ['none', 'translateY(12px)'] }, { duration: 160, easing: 'ease-in' }).finished.then(end, end); else end();
 }
 async function see() {
+  if (!shown) return;   // a second click while it leaves
   const key = keyOf(shown.x); leave(); S.report = { at: Date.now(), result: findings() };
-  await go('report');
+  if (S.view === 'report') render(); else await go('report');   // already there: the list still lacks what is new
   const card = [...document.querySelectorAll('.finding')].find((c) => c.dataset.key === key);
   if (card) { card.classList.add('here'); card.scrollIntoView({ block: 'nearest' }); }
 }

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Settings } from './settings.js';
 import { Reader } from './reader.js';
-import { LIMITS } from '../shared/sections.js';
+import { LIMITS, scaleFor } from '../shared/sections.js';
 import * as links from './links.js';
 import { language, resolve } from '../ui/i18n.js';
 
@@ -75,9 +75,20 @@ function createWindow() {
   wc.on('will-navigate', (e) => { if (e.url !== HOME) e.preventDefault(); });
   wc.on('did-finish-load', startEngine);
   wc.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) win.reload(); });
+  let settle; win.on('resize', () => { clearTimeout(settle); settle = setTimeout(fit, 60); });
+  for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => { fit(); wc.send('full', win.isFullScreen()); });
+  wc.on('dom-ready', () => fit(true));
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => { win = null; leaving = stopEngine(); reader.stop(); });
   win.loadURL(HOME);
+}
+/** Everything grows with the window. It is all drawn again at the new size, so it stays sharp. */
+let scale = 0;
+function fit(again = false) {
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  const [w, h] = win.getContentSize(), next = scaleFor(w, h); if (next === scale && !again) return;
+  scale = next; win.webContents.setZoomFactor(next);
+  if (mac) win.setWindowButtonPosition({ x: 18, y: Math.round(26 * next - 7) }); else win.setTitleBarOverlay({ height: Math.round(52 * next) });
 }
 const screens = () => screen.getAllDisplays().map((d) => ({ name: d.label, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency), internal: d.internal }));
 
@@ -92,7 +103,7 @@ async function serve(request) {
 
 // ---------- what the window can ask for ----------
 const calls = {
-  start: () => ({ settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), reader: { available: reader.available, enabled: reader.enabled } }),
+  start: () => ({ full: win?.isFullScreen() ?? false,  settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), reader: { available: reader.available, enabled: reader.enabled } }),
   save: (patch) => { const { hw: _, ...rest } = patch ?? {}; const all = settings.save(rest); if ('top' in rest) win?.setAlwaysOnTop(all.top); return all; },
   hardware: async () => { const found = await ask('hardware'); if (found) { hw = found; settings.save({ hw }); } return found; },
   latest: async () => { const known = hw ?? settings.all.hw; if (!known) return null; latest = await ask('latest', known); return latest; },
@@ -107,11 +118,12 @@ const calls = {
     const [width, height] = small ? size : [420, 460], area = screen.getDisplayMatching(now).workArea;   // the right edge stays where it is
     win.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
   },
-  full: () => win.setFullScreen(!win.isFullScreen()),
+  full: (on) => win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen()),
   pdf: async (name) => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return false;
-    await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); return true;
+    win.webContents.setZoomFactor(1);   // paper has a size of its own
+    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); return true; } finally { fit(true); }
   },
 };
 for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) => { if (e.senderFrame?.url !== HOME) throw new Error('denied'); return fn(arg); });
@@ -124,7 +136,7 @@ else {
   app.whenReady().then(() => {
     settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
     nativeTheme.themeSource = 'dark';
-    Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: words().t('viewMenu'), submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
     protocol.handle('cektemp', serve);
     createWindow(); reader.start();
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => win?.webContents.send('screens', screens()));

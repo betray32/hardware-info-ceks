@@ -10,7 +10,7 @@ export const KEYS = [
   { id: 'move', arg: [0, -1], cap: 'W', group: 'move', repeat: true }, { id: 'move', arg: [-1, 0], cap: 'A', group: 'move', repeat: true }, { id: 'move', arg: [0, 1], cap: 'S', group: 'move', repeat: true }, { id: 'move', arg: [1, 0], cap: 'D', group: 'move', repeat: true },
   { id: 'analyze', cap: 'R', group: 'do' }, { id: 'speed', cap: 'P', group: 'do' }, { id: 'versions', cap: 'V', group: 'do' },
   { id: 'units', cap: 'U', group: 'do' }, { id: 'language', cap: 'L', group: 'do' },
-  { id: 'top', cap: 'T', group: 'window' }, { id: 'small', cap: 'M', group: 'window' }, { id: 'full', cap: 'F', group: 'window' },
+  { id: 'top', cap: 'T', group: 'window' }, { id: 'small', cap: 'M', group: 'window' }, { id: 'full', cap: 'F', group: 'window' }, { id: 'full', cap: 'F11', group: 'window', again: true },
   { id: 'settings', cap: 'G', group: 'window' }, { id: 'map', cap: 'H', group: 'window' }, { id: 'map', cap: 'F1', group: 'window', again: true },
 ];
 

@@ -1,5 +1,7 @@
 // What the temperature page can show, and in which section each thing goes.
 export const SECTIONS = ['disks', 'cpu', 'memory', 'gpu'];
+/** How much larger everything is drawn on a big window: 1 up to a laptop, 1.25 on 1080p, 1.65 on 1440p, 2.5 on 4K. */
+export const scaleFor = (w, h) => Math.min(2.5, Math.max(1, Math.round(Math.min(w / 1440, h / 860) * 20) / 20));
 
 /** Where the processor and the memory modules on Windows start to be too hot. */
 export const LIMITS = { cpu: 95, memory: 85 };

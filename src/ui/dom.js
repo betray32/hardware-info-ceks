@@ -12,6 +12,7 @@ export const s = (tag, props, ...kids) => fill(document.createElementNS(NS, tag)
 /** Changes a text only when it is different, so nothing is painted for free. */
 export const put = (e, text) => { if (e && e.textContent !== text) e.textContent = text; };
 const PATHS = {
+  full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', leave: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.500 7.500 0 0 1-2.500 1.500L14.300 21h-4l-.4-2.100a7.500 7.500 0 0 1-2.500-1.500l-1.900.7-2-3.400 1.600-1.200a7.500 7.500 0 0 1 0-3L3.500 9.300l2-3.400 1.900.7a7.500 7.500 0 0 1 2.500-1.500L10.300 3h4l.3 2.100a7.500 7.500 0 0 1 2.500 1.500l1.900-.7 2 3.400-1.600 1.200a7.500 7.500 0 0 1 0 3z',
   look: 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.600.3-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 12h.01M9.500 7.500h.01M14.500 7.500h.01', keys: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
   pin: 'M9 3h6l-.8 6.500 3.300 3.500v2H6.500v-2L9.800 9.500zM12 15v6',

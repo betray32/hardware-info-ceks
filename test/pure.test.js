@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { analyze, newer } from '../src/shared/analyze.js';
-import { SECTIONS, sources, toggled } from '../src/shared/sections.js';
+import { SECTIONS, scaleFor, sources, toggled } from '../src/shared/sections.js';
 import { fromMac, fromWindows, nvidiaVersion, ratedSpeed } from '../src/engine/hardware.js';
 import { parseMacUpdates, parseNvidia } from '../src/engine/latest.js';
 import { parseAta, parseNvme, rates } from '../src/engine/smart.js';
@@ -105,4 +105,8 @@ test('a notice says each thing once, and only when it lasts', () => {
   assert.equal(untold([worn], told, k, now + 8 * 864e5).length, 1, 'a week later it is said again');
   assert.equal(untold([worn], told, k, now - 864e5).length, 1, 'a clock set back does not silence it');
   assert.deepEqual(tell(told, [], now + 40 * 864e5), {});
+});
+test('everything grows with a big window', () => {
+  assert.deepEqual([[400, 300], [1260, 820], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [7680, 4320]].map(([w, h]) => scaleFor(w, h)), [1, 1, 1, 1.25, 1.65, 1.65, 2.5, 2.5]);
+  assert.equal(match({ key: 'F11', code: 'F11' }).id, 'full');
 });
