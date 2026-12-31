@@ -23,10 +23,15 @@ function uncached(handle) {
   fcntl(handle.fd, 48, 'int', 1);   // F_NOCACHE
 }
 
+/** Removes what a test left behind if the computer went off in the middle of it. */
+async function sweep(dir) {
+  for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) if (e.isDirectory() && /^cektemp-speed-test-\w{6}$/.test(e.name)) await fs.rm(path.join(dir, e.name), { recursive: true, force: true }).catch(() => {});
+}
 /** The first folder on that volume where a file can be made. */
 async function place(root) {
   const same = (dir) => (process.platform === 'win32' ? path.parse(dir).root.toLowerCase() === root.toLowerCase() : root === '/System/Volumes/Data');
   for (const dir of [...(same(os.tmpdir()) ? [os.tmpdir()] : []), root]) {
+    await sweep(dir);
     try { return await fs.mkdtemp(path.join(dir, PREFIX)); } catch { /* not writable: try the next */ }
   }
   throw new Error('readonly');

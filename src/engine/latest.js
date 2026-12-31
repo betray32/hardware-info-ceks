@@ -18,14 +18,15 @@ export function parseNvidia(j, card) {
   const date = new Date(plain(d.ReleaseDateTime)), url = plain(d.DetailsURL);
   return { version: d.Version, date: isNaN(date) ? null : date.toISOString(), url: url.startsWith('https://www.nvidia.com/') ? url : 'https://www.nvidia.com/drivers/' };
 }
-export function parseMacUpdates(text) {
-  return [...text.matchAll(/^\s*Title: (.+?), Version: ([\w.]+)/gm)].map(([, title, version]) => ({ title: title.includes(version) ? title : `${title} ${version}`, version, driver: false, optional: false, major: /^macOS/.test(title) }));
+export function parseMacUpdates(text, now = '') {
+  const same = (v) => v.split('.')[0] === String(now).split('.')[0];   // 14.8.1 to 14.8.2 is a fix, 14 to 15 is a big change
+  return [...text.matchAll(/^\s*Title: (.+?), Version: ([\w.]+)/gm)].map(([, title, version]) => ({ title: title.includes(version) ? title : `${title} ${version}`, version, driver: false, optional: false, major: /^macOS/.test(title) && !same(version) }));
 }
-const UPDATES = "$r=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0'); ConvertTo-Json -Compress @{list=@($r.Updates | ForEach-Object { @{title=$_.Title;driver=($_.Type -eq 2);optional=[bool]$_.BrowseOnly;model=$_.DriverModel} })}";
+const UPDATES = "$ErrorActionPreference='Stop';$r=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0'); ConvertTo-Json -Compress @{list=@($r.Updates | ForEach-Object { @{title=$_.Title;driver=($_.Type -eq 2);optional=[bool]$_.BrowseOnly;model=$_.DriverModel} })}";
 
 export async function latest(hw) {
   const os = process.platform === 'darwin'
-    ? run('/usr/sbin/softwareupdate', ['-l'], { timeout: 120000 }).then(({ stdout, stderr }) => parseMacUpdates(stdout + stderr))
+    ? run('/usr/sbin/softwareupdate', ['-l'], { timeout: 120000 }).then(({ stdout, stderr }) => parseMacUpdates(stdout + stderr, hw.os.version))
     : powershell(UPDATES, 120000).then((j) => (j.list ?? []).map((u) => ({ title: u.title, version: '', driver: u.driver, optional: u.optional, model: u.model })));
   const card = hw.platform === 'win' && hw.gpus.find((g) => g.vendor === 'nvidia');
   const gpu = card ? fetch(NVIDIA, { signal: AbortSignal.timeout(20000) }).then((r) => { if (!r.ok) throw new Error('http'); return r.json(); }).then((j) => parseNvidia(j, card.name)) : Promise.resolve(null);

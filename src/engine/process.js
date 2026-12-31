@@ -1,6 +1,7 @@
 // Runs apart from the window, so a slow drive can never freeze it.
 import { rates } from './smart.js';
 import { speedTest } from './bench.js';
+import { busy, memory } from './load.js';
 
 const mac = process.platform === 'darwin';
 const sys = mac ? await import('./mac.js') : await import('./win.js');
@@ -8,7 +9,7 @@ let chips = null;   // loaded after the first reading, so the drives show up soo
 const EVERY = { temp: 5000, health: 60000, list: 10000, space: 60000 };
 const known = new Map();   // id -> { disk, last, temp, health, volumes, asleep, hot }
 const due = { temp: 0, health: 0, list: 0, space: 0 };
-let extra = { heat: [], fans: [], fanless: false };
+let extra = { heat: [], fans: [], fanless: false }, load = { cpu: null, memory: null };
 const extraHot = new Map();
 let port = null, pace = 1000, timer = null, test = null;
 
@@ -59,14 +60,16 @@ function tick() {
     return { ...s.disk, temp: s.temp, asleep: s.asleep, health: s.health, volumes: s.volumes, perf };
   });
   if (late('space', now)) refreshSpace();
-  port?.postMessage({ type: 'sample', at: now, pace, disks, ...extra });
+  if (temps) load = { cpu: safe(busy, null) ?? load.cpu, memory: safe(memory, null) };
+  port?.postMessage({ type: 'sample', at: now, pace, disks, ...extra, load: { ...load, gpu: extra.load ?? null } });
   if (temps) readChips();
 }
 function beat() { clearTimeout(timer); const start = performance.now(); safe(tick); timer = setTimeout(beat, Math.max(100, pace - (performance.now() - start))); }
 
 async function runTest({ id, root }) {
   const s = known.get(id);
-  if (test || !s?.volumes.some((v) => v.root === root)) return;
+  if (test) return;
+  if (!s?.volumes.some((v) => v.root === root)) return port?.postMessage({ type: 'speed', id, error: 'failed' });
   test = new AbortController();
   const say = (m) => port?.postMessage({ type: 'speed', id, ...m });
   try { say({ result: await speedTest(root, { signal: test.signal, onProgress: (progress) => say({ progress }) }) }); }
@@ -75,6 +78,7 @@ async function runTest({ id, root }) {
 }
 
 async function answer({ ask, id, data }) {
+  if (ask === 'quit') { test?.abort(); for (let i = 0; test && i < 40; i++) await new Promise((r) => setTimeout(r, 50)); return process.exit(0); }
   if (ask === 'awake') { for (const s of known.values()) s.last = null; for (const k in due) due[k] = 0; return; }
   try {
     let value;

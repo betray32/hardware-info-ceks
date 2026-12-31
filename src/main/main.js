@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Settings } from './settings.js';
 import { Reader } from './reader.js';
+import { LIMITS } from '../shared/sections.js';
 import * as links from './links.js';
 import { language, resolve } from '../ui/i18n.js';
 
@@ -15,28 +16,35 @@ if (process.env.CEKTEMP_PROFILE) app.setPath('userData', process.env.CEKTEMP_PRO
 protocol.registerSchemesAsPrivileged([{ scheme: 'cektemp', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.setAppUserModelId('com.betray32.cektemp');
 
+let leaving = Promise.resolve();
 let win = null, engine = null, settings = null, latest = null, hw = null;
-const reader = new Reader();
+const reader = new Reader((r) => watchReader(r)), warned = new Map();
 const words = () => language(resolve(settings.all.lang, app.getLocale()), settings.all.units === 'f');
 
 // ---------- the process that reads the sensors ----------
+/** Lets it finish what it has open: a speed test in progress removes its file. */
+function stopEngine() {
+  const old = engine; engine = null; if (!old) return Promise.resolve();
+  return new Promise((done) => { const force = setTimeout(() => { old.kill(); done(); }, 3000); old.once('exit', () => { clearTimeout(force); done(); }); old.postMessage({ ask: 'quit' }); });
+}
 function startEngine() {
-  const old = engine; engine = null; old?.kill();
+  stopEngine();
   const mine = engine = utilityProcess.fork(path.join(here, '..', 'engine', 'process.js'), [], { serviceName: 'CekTemp sensors' });
   const { port1, port2 } = new MessageChannelMain();
   mine.postMessage(null, [port1]);
   win.webContents.postMessage('engine-port', null, [port2]);
+  const waiting = mine.waiting = new Map();
   mine.on('message', (m) => { if (m.hot) alertHot(m.hot); if (m.reply) waiting.get(m.reply.id)?.(m.reply); });
   mine.on('exit', () => {
-    for (const done of waiting.values()) done({ error: true }); waiting.clear();
+    for (const done of [...waiting.values()]) done({ error: true });
     if (engine === mine) { engine = null; if (win && !win.isDestroyed()) win.webContents.send('engine-exit'); }
   });
 }
-const waiting = new Map(); let asked = 0;
+let asked = 0;
 /** Asks the engine for something slow, so this process never waits for it. */
 const ask = (what, data) => new Promise((done) => {
   if (!engine) return done(null);
-  const id = ++asked; waiting.set(id, (r) => { waiting.delete(id); done(r.error ? null : r.value); });
+  const id = ++asked, { waiting } = engine; waiting.set(id, (r) => { waiting.delete(id); done(r.error ? null : r.value); });
   engine.postMessage({ ask: what, id, data });
 });
 function alertHot({ name, temp, limit }) {
@@ -45,10 +53,20 @@ function alertHot({ name, temp, limit }) {
   n.on('click', () => { win?.show(); win?.focus(); }); n.show();
 }
 
+/** The same rule the engine uses: two hot readings in a row, and again only after it cools down. */
+function watchReader(r) {
+  for (const x of [...(r.cpu ? [{ id: 'cpu', name: r.name, temp: r.cpu, limit: LIMITS.cpu }] : []), ...r.memory.map((m) => ({ ...m, limit: LIMITS.memory }))]) {
+    const s = warned.get(x.id) ?? { hot: 0, told: false }; warned.set(x.id, s);
+    s.hot = x.temp >= x.limit ? s.hot + 1 : 0;
+    if (s.hot >= 2 && !s.told) { s.told = true; alertHot(x); }
+    if (x.temp < x.limit - 5) s.told = false;
+  }
+}
+
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
-    width: 1260, height: 820, minWidth: 800, minHeight: 560, show: false, backgroundColor: GROUND, icon: path.join(UI, 'assets', 'icon.png'),
+    width: 1260, height: 820, minWidth: 400, minHeight: 300, alwaysOnTop: settings.all.top, show: false, backgroundColor: GROUND, icon: path.join(UI, 'assets', 'icon.png'),
     titleBarStyle: mac ? 'hiddenInset' : 'hidden', ...(!mac && { titleBarOverlay: { color: GROUND, symbolColor: '#e9efff', height: 52 } }), ...(mac && { trafficLightPosition: { x: 18, y: 19 } }),
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
@@ -58,7 +76,7 @@ function createWindow() {
   wc.on('did-finish-load', startEngine);
   wc.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) win.reload(); });
   win.once('ready-to-show', () => win.show());
-  win.on('closed', () => { win = null; const old = engine; engine = null; old?.kill(); reader.stop(); });
+  win.on('closed', () => { win = null; leaving = stopEngine(); reader.stop(); });
   win.loadURL(HOME);
 }
 const screens = () => screen.getAllDisplays().map((d) => ({ name: d.label, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency), internal: d.internal }));
@@ -75,7 +93,7 @@ async function serve(request) {
 // ---------- what the window can ask for ----------
 const calls = {
   start: () => ({ settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), reader: { available: reader.available, enabled: reader.enabled } }),
-  save: (patch) => { const { hw: _, ...rest } = patch ?? {}; return settings.save(rest); },
+  save: (patch) => { const { hw: _, ...rest } = patch ?? {}; const all = settings.save(rest); if ('top' in rest) win?.setAlwaysOnTop(all.top); return all; },
   hardware: async () => { const found = await ask('hardware'); if (found) { hw = found; settings.save({ hw }); } return found; },
   latest: async () => { const known = hw ?? settings.all.hw; if (!known) return null; latest = await ask('latest', known); return latest; },
   open: (name) => links.open(String(name), { hw: hw ?? settings.all.hw, latest }),
@@ -93,7 +111,7 @@ for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) =>
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else if (app.isReady()) createWindow(); });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => leaving.then(() => app.quit()));
   app.whenReady().then(() => {
     settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
     nativeTheme.themeSource = 'dark';

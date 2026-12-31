@@ -6,6 +6,7 @@ import { performanceView } from './view-performance.js';
 import { hardwareView } from './view-hardware.js';
 import { reportView, review } from './view-report.js';
 import { settingsDialog } from './settings.js';
+import { LIMITS, sources } from '../shared/sections.js';
 
 const $ = (id) => document.getElementById(id);
 const VIEWS = { temperature: temperatureView, performance: performanceView, hardware: hardwareView, report: reportView };
@@ -14,13 +15,19 @@ const KEEP = 3600e3;   // an hour of readings
 /** Everything the views share. */
 export const S = {
   settings: null, L: null, view: 'temperature', mac: false, screens: [], reader: { available: false, enabled: false },
-  disks: [], heat: [], fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
+  disks: [], heat: [], load: {}, fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
   hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, part: 'cpu',
 };
 let port = null, current = null;
 export const motion = () => S.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const send = (m) => port?.postMessage(m);
 export const chipName = (x) => x.name || S.hw?.cpu.name || S.L.t('chip');
+/** Everything the temperature page can watch, and what is turned on in it. */
+export const watched = () => sources(S);
+export const partName = (x) => (x.kind === 'cpu' ? chipName(x) : x.name || (x.kind === 'memory' && S.hw ? `${S.L.f.memory(S.hw.memory.total)} ${S.hw.memory.modules[0]?.type ?? ''}`.trim() : S.L.t(x.kind)));
+/** Keeps the window over the others. */
+export async function pin(on) { await save({ top: on }); pinned(); toast(S.L.t(S.settings.top ? 'pinOn' : 'pinOff')); }
+function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = t('top'); b.setAttribute('aria-label', t('top')); }
 
 export async function save(patch) { S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
 let toastTimer;
@@ -30,8 +37,8 @@ export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 
 // ---------- drawing the page ----------
 function bar() {
   const { t } = S.L;
-  $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, onclick: () => go(v) }, icon(v), h('span', { text: t(v) }))));
-  $('gear').replaceChildren(icon('gear')); $('gear').title = t('settings'); $('gear').setAttribute('aria-label', t('settings'));
+  $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, onclick: () => go(v) }, icon(v), h('span', { text: t(v), title: t(v) }))));
+  $('pin').replaceChildren(icon('pin')); pinned(); $('gear').replaceChildren(icon('gear')); $('gear').title = t('settings'); $('gear').setAttribute('aria-label', t('settings'));
   document.documentElement.lang = S.L.code; badge();
 }
 /** How many things to improve, next to the report's name. */
@@ -52,6 +59,7 @@ export function change(kind, fn) {
   if (!motion() || !document.startViewTransition || document.hidden) { fn(); return Promise.resolve(); }
   const root = document.documentElement; root.dataset.change = kind;
   const move = document.startViewTransition(fn);
+  move.ready.catch(() => {});   // a newer change may take over before this one shows
   return move.finished.catch(() => {}).then(() => { if (root.dataset.change === kind) delete root.dataset.change; });
 }
 export function go(view, focus = false) {
@@ -74,15 +82,16 @@ function remember(id, at, values) {
 }
 let lastTemps = 0, readings = 0;
 async function sample(m) {
+  if (!S.settings) return;   // the window is still opening
   if (S.reader.enabled) {
     const r = await host.call('reader').catch(() => null);
     S.reader.last = r;
-    if (r) { if (r.cpu) m.heat = [...m.heat, { id: 'cpu', name: r.name, kind: 'cpu', temp: r.cpu, limit: 95, limitKnown: false }]; m.fans = [...m.fans, ...r.fans.map((f) => ({ id: f.id, of: 'case', name: f.name, rpm: f.rpm, percent: null, count: 1 }))]; }
+    if (r) { if (r.cpu) m.heat = [...m.heat, { id: 'cpu', name: r.name, kind: 'cpu', temp: r.cpu, limit: LIMITS.cpu, limitKnown: false }]; m.heat = [...m.heat, ...r.memory.map((x) => ({ ...x, kind: 'memory', limit: LIMITS.memory, limitKnown: false }))]; m.fans = [...m.fans, ...r.fans.map((f) => ({ id: f.id, of: 'case', name: f.name, rpm: f.rpm, percent: null, count: 1 }))]; }
   }
   const first = !S.sampled, sources = m.disks.map((d) => d.id).join() !== S.disks.map((d) => d.id).join() || m.heat.length !== S.heat.length || m.fans.length !== S.fans.length;
-  Object.assign(S, { disks: m.disks, heat: m.heat, fans: m.fans, fanless: m.fanless, sampled: true, pace: m.pace });
+  Object.assign(S, { disks: m.disks, heat: m.heat, load: m.load, fans: m.fans, fanless: m.fanless, sampled: true, pace: m.pace });
   for (const d of m.disks) if (d.perf) remember('p' + d.id, m.at, { r: d.perf.r, w: d.perf.w });
-  if (m.at - lastTemps > 4500) { lastTemps = m.at; for (const x of [...m.disks, ...m.heat]) if (x.temp != null) remember('t' + x.id, m.at, { v: x.temp }); }
+  if (m.at - lastTemps > 4500) { lastTemps = m.at; for (const x of watched()) { if (x.temp != null) remember('t' + x.id, m.at, { v: x.temp }); if (x.load != null) remember('u' + x.id, m.at, { v: x.load * 100 }); } }
   // Until one is chosen, performance opens on the drive the system runs from.
   const main = m.disks.find((d) => d.volumes.some((v) => v.root === 'C:\\' || v.root === '/System/Volumes/Data')), was = S.drive;
   if (!m.disks.some((d) => d.id === S.drive) || (!S.driveChosen && main)) S.drive = (main ?? m.disks[0])?.id ?? null;
@@ -96,7 +105,7 @@ window.addEventListener('message', (e) => {
   port.onmessage = ({ data }) => { if (data.type === 'sample') sample(data); if (data.type === 'speed') speed(data); };
   pace(); if (S.sampled) render();
 });
-host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) render(); });
+host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) { render(); splashDone(); } });
 host.on('screens', (list) => { S.screens = list; if (S.view === 'hardware' && S.settings) render(); });
 const pace = () => send({ type: 'pace', slow: document.hidden });
 document.addEventListener('visibilitychange', () => { pace(); if (!document.hidden) current?.update?.(false); });
@@ -125,7 +134,7 @@ export function loadHardware(again = false) {
 let latestTask = null;
 export function loadLatest() {
   S.latestState = 'loading';
-  return latestTask ??= host.call('latest').catch(() => null).then((l) => { latestTask = null; S.latest = l; S.latestState = l && (l.updates || l.gpu) ? 'ready' : 'failed'; if (S.view === 'hardware') render(); return l; });
+  return latestTask ??= host.call('latest').catch(() => null).then((l) => { latestTask = null; S.latest = l; S.latestState = l && (l.updates || l.gpu) ? 'ready' : 'failed'; if (S.report && l) review(); if (S.view === 'hardware') render(); return l; });
 }
 export async function act(action) {
   if (action === 'performance' || action === 'temperature') return go(action);
@@ -151,12 +160,12 @@ function splash() {
   e.innerHTML = `<div class="waves"><i></i><i></i><i></i></div>${art({ bare: true, id: 's' })}`;
   e.append(h('strong', { text: 'CekTemp+' }), h('p', { text: S.L.t('looking') }), h('ul', { class: 'checks' }, CHECKS.map(([id]) => h('li', {}, icon(id), h('span', { text: S.L.t(id) }), h('b', { text: '\u00a0' })))));
   e.hidden = false; splashEnd = performance.now() + 2300; splashMax = performance.now() + 4200; setTimeout(splashDone, 4250);
-  const skip = () => { splashEnd = splashMax = 0; if (S.sampled) splashDone(); }; e.addEventListener('click', skip); window.addEventListener('keydown', skip, { once: true });
+  const skip = () => { splashEnd = splashMax = 0; if (S.sampled || S.stopped) splashDone(); }; e.addEventListener('click', skip); window.addEventListener('keydown', skip, { once: true });
 }
 let leaving = false;
 function splashDone() {
   const e = $('splash'), wait = splashEnd - performance.now(); if (e.hidden || leaving || (!S.sampled && !S.stopped)) return;
-  if (lit < CHECKS.length && performance.now() < splashMax) return;
+  if (!S.stopped && lit < CHECKS.length && performance.now() < splashMax) return;
   if (wait > 0) return void setTimeout(splashDone, wait);
   leaving = true; e.animate({ opacity: [1, 0], transform: ['scale(1)', 'scale(1.12)'] }, { duration: 380, easing: 'ease-in', fill: 'forwards' }).finished.then(() => { e.hidden = true; e.replaceChildren(); });
 }
@@ -167,7 +176,7 @@ if (S.hw) S.hwState = 'refreshing';
 S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f');
 document.documentElement.classList.toggle('mac', S.mac); document.documentElement.classList.toggle('still', !motion());
 $('mark').innerHTML = mark();
-$('gear').addEventListener('click', () => settingsDialog());
+$('gear').addEventListener('click', () => settingsDialog()); $('pin').addEventListener('click', () => pin(!S.settings.top));
 $('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) $('dialog').close(); });
 $('tabs').addEventListener('keydown', (e) => { const n = Object.keys(VIEWS), i = n.indexOf(S.view), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n.length - 1 }[e.key]; if (to != null) { e.preventDefault(); go(n[(to + n.length) % n.length], true); } });
 window.addEventListener('keydown', (e) => { const n = Number(e.key); if ((e.ctrlKey || e.metaKey) && n >= 1 && n <= 4 && !$('dialog').open) { e.preventDefault(); go(Object.keys(VIEWS)[n - 1]); } if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); if (!$('dialog').open) settingsDialog(); } });

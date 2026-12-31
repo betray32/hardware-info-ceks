@@ -25,12 +25,14 @@ function open() {
 }
 const get = (fn, ...args) => { const v = [0, 0]; return fn && fn(...args, v) === 0 ? v[0] : null; };
 
+const share = (percent) => (percent == null ? null : Math.min(1, percent / 100));
+
 export function sensors() {
   if (!cards) open();
   const out = { heat: [], fans: [], fanless: false };
   for (const c of cards) {
     const temp = get(api.heat, c.handle, 0), limit = get(api.edge, c.handle, 3) ?? get(api.edge, c.handle, 1);
-    if (temp) out.heat.push({ id: c.id, name: c.name, kind: 'gpu', temp, limit: limit > 50 && limit < 120 ? limit : 88, limitKnown: limit > 50 && limit < 120 });
+    if (temp) out.heat.push({ id: c.id, name: c.name, kind: 'gpu', temp, limit: limit > 50 && limit < 120 ? limit : 88, limitKnown: limit > 50 && limit < 120, load: share(get(api.load, c.handle)) });
     const speed = get(api.fan, c.handle);
     if (speed != null) out.fans.push({ id: c.id + 'fan', of: 'gpu', count: get(api.fans, c.handle) ?? 1, percent: Math.min(100, speed), rpm: null });
   }

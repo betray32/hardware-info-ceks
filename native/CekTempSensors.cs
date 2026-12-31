@@ -1,4 +1,4 @@
-// Reads the processor temperature and the board's fans on Windows, which only an elevated program can do.
+// Reads the temperature of the processor and the memory, and the board's fans, on Windows, which only an elevated program can do.
 // It uses LibreHardwareMonitorLib (MPL-2.0) and the signed PawnIO driver. It only reads: it never sets a fan speed.
 //
 //   enable     asks for permission once, then installs the driver, a copy in Program Files and a task to start it
@@ -124,7 +124,7 @@ static class Program
 
 sealed class Sensors : IDisposable
 {
-    readonly Computer computer = new Computer { IsCpuEnabled = true, IsMotherboardEnabled = true };
+    readonly Computer computer = new Computer { IsCpuEnabled = true, IsMotherboardEnabled = true, IsMemoryEnabled = true };
     readonly HashSet<string> turned = new HashSet<string>();   // connectors where a fan has been seen turning
     public Sensors() { computer.Open(); }
     public void Dispose() { computer.Close(); }
@@ -140,7 +140,7 @@ sealed class Sensors : IDisposable
     public string Read()
     {
         float cpu = 0; int rank = 0; string name = "", chip = "";
-        var fans = new List<string>();
+        var fans = new List<string>(); var memory = new List<string>();
         var todo = new Stack<IHardware>(computer.Hardware);
         while (todo.Count > 0)
         {
@@ -158,6 +158,9 @@ sealed class Sensors : IDisposable
                     int r = s.Name.Contains("Tctl") || s.Name.Contains("Tdie") || s.Name == "CPU Package" ? 3 : s.Name == "Core Max" ? 2 : s.Name.Contains("Distance") ? 0 : 1;
                     if (r > rank || (r == rank && r > 0 && v > cpu)) { cpu = v; rank = r; }
                 }
+                // Each module also lists its limits as if they were temperatures.
+                if (h.HardwareType == HardwareType.Memory && s.SensorType == SensorType.Temperature && v > 5 && v < 130 && !s.Name.Contains("Limit") && !s.Name.Contains("Resolution"))
+                    memory.Add("{\"id\":" + Text(s.Identifier.ToString()) + ",\"name\":" + Text(h.Name) + ",\"temp\":" + Number(v) + "}");
                 if (s.SensorType == SensorType.Fan && h.HardwareType != HardwareType.Cpu)
                 {
                     string id = s.Identifier.ToString();
@@ -166,6 +169,6 @@ sealed class Sensors : IDisposable
                 }
             }
         }
-        return "{\"cpu\":" + (rank > 0 ? Number(cpu) : "null") + ",\"name\":" + Text(name) + ",\"chip\":" + Text(chip) + ",\"fans\":[" + string.Join(",", fans) + "]}";
+        return "{\"cpu\":" + (rank > 0 ? Number(cpu) : "null") + ",\"name\":" + Text(name) + ",\"chip\":" + Text(chip) + ",\"memory\":[" + string.Join(",", memory) + "],\"fans\":[" + string.Join(",", fans) + "]}";
     }
 }

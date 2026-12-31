@@ -1,6 +1,9 @@
 // Looks at everything that was read and says what is worth doing, the most useful first.
 // Each finding says what was measured. When all is well there are still a few care tips, marked as such.
 export const PARTS = ['storage', 'heat', 'memory', 'graphics', 'processor', 'board', 'network', 'system'];
+/** Where each maker publishes its drivers and its BIOS. */
+export const BOARDS = { MSI: 'https://www.msi.com/support', ASUS: 'https://www.asus.com/support/', Gigabyte: 'https://www.gigabyte.com/Support', ASRock: 'https://www.asrock.com/support/index.asp', Dell: 'https://www.dell.com/support/home', HP: 'https://support.hp.com/drivers', Lenovo: 'https://pcsupport.lenovo.com/', Acer: 'https://www.acer.com/support/drivers-and-manuals', Apple: 'https://support.apple.com/' };
+export const GPUS = { nvidia: 'https://www.nvidia.com/drivers/', amd: 'https://www.amd.com/en/support/download/drivers.html', intel: 'https://www.intel.com/content/www/us/en/download-center/home.html' };
 const DAY = 864e5, GB = 2 ** 30;
 const ORDER = { bad: 0, watch: 1, tip: 2 };
 
@@ -25,6 +28,7 @@ export function analyze({ disks = [], heat = [], fans = [], hw = null, latest = 
     else if (d.kind === 'hdd' && h?.hours > 43800) add('watch', 'storage', 'diskOld', 45, { name, years: Math.floor(h.hours / 8766) });
     if (h?.crc > 100) add('watch', 'storage', 'diskCable', 50, { name, count: h.crc });
     for (const v of d.volumes ?? []) {
+      if (d.external) break;   // a full stick or backup drive is just being used
       const free = v.free / v.total;
       if (free < .05 && v.free < 50 * GB) add('bad', 'storage', 'spaceCritical', 80, { name: v.name, free: v.free });
       else if (free < .12 && v.free < 200 * GB) add('watch', 'storage', 'spaceLow', 55, { name: v.name, free: v.free });
@@ -48,14 +52,14 @@ export function analyze({ disks = [], heat = [], fans = [], hw = null, latest = 
 
     for (const g of hw.gpus) {
       const last = g.vendor === 'nvidia' ? latest?.gpu : null, old = age(g.driverDate);
-      if (last && newer(last.version, g.driver)) add('watch', 'graphics', 'gpuDriver', 48, { name: g.name, have: g.driver, last: last.version }, 'gpu-driver');
-      else if (!last && old > 365) add('tip', 'graphics', 'gpuDriverOld', 34, { name: g.name, months: Math.floor(old / 30) }, 'gpu-driver');
+      if (last && newer(last.version, g.driver)) add('watch', 'graphics', 'gpuDriver', 48, { name: g.name, have: g.driver, last: last.version }, 'gpu-driver:nvidia');
+      else if (!last && old > 365) add('tip', 'graphics', 'gpuDriverOld', 34, { name: g.name, months: Math.floor(old / 30) }, g.vendor in GPUS ? 'gpu-driver:' + g.vendor : null);
     }
     for (const l of hw.links ?? []) if (l.card && l.board && l.card > l.board) add('tip', 'graphics', 'pcie', 12, { name: l.name, card: l.card, board: l.board });
     for (const s of hw.screens ?? []) if (s.max >= s.hz * 1.2 && s.max - s.hz > 10) add('watch', 'graphics', 'screenHz', 65, { hz: s.hz, max: s.max, size: `${s.w} × ${s.h}` }, 'display-settings');
 
     const bios = age(hw.bios?.date);
-    if (bios > 1095) add('tip', 'board', 'biosOld', 30, { version: hw.bios.version, years: Math.floor(bios / 365) }, 'board-support');
+    if (bios > 1095) add('tip', 'board', 'biosOld', 30, { version: hw.bios.version, years: Math.floor(bios / 365) }, BOARDS[hw.board?.maker] ?? BOARDS[hw.system?.maker] ? 'board-support' : null);
     if (hw.trouble?.length) add('bad', 'board', 'deviceTrouble', 70, { names: hw.trouble.map((t) => t.name).join(', '), count: hw.trouble.length }, 'device-manager');
     for (const n of hw.network) if (n.on && n.speed && n.speed <= 1e8 && /gbe|gigabit|2\.5g|5g|10g/i.test(n.name)) add('watch', 'network', 'netSlow', 57, { name: n.name });
     if (hw.battery?.health && hw.battery.health < 80) add('watch', 'system', 'battery', 52, { health: hw.battery.health });

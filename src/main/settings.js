@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { SECTIONS } from '../shared/sections.js';
 
 const VIEWS = ['temperature', 'performance', 'hardware', 'report'];
 const RULES = {   // name: [default, is this value acceptable?]
   lang: ['auto', (v) => ['auto', 'en', 'es'].includes(v)], units: ['c', (v) => ['c', 'f'].includes(v)], start: ['temperature', (v) => VIEWS.includes(v)],
   alerts: [true, (v) => typeof v === 'boolean'], splash: [true, (v) => typeof v === 'boolean'], motion: [true, (v) => typeof v === 'boolean'],
+  top: [false, (v) => typeof v === 'boolean'], show: [SECTIONS, (v) => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((s) => SECTIONS.includes(s))],
   speeds: [{}, (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((s) => s && ['read', 'write', 'random', 'at'].every((k) => Number.isFinite(s[k])))],
-  hw: [null, (v) => v === null || (typeof v === 'object' && v.cpu && v.memory && Array.isArray(v.gpus))],   // the parts seen last time, to show them at once
+  hw: [null, (v) => v === null || (typeof v === 'object' && [v.cpu, v.os, v.board, v.bios, v.system].every((x) => x && typeof x === 'object') && [v.memory?.modules, v.gpus, v.network, v.audio].every(Array.isArray))],   // the parts seen last time, to show them at once
 };
 export class Settings {
   constructor(file) {

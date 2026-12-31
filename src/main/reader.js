@@ -15,13 +15,14 @@ export function parseLine(line) {
   const num = (v, max) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null), text = (v) => (typeof v === 'string' ? v.slice(0, 80) : '');
   try {
     const j = JSON.parse(line); if (!j || !Array.isArray(j.fans)) return null;
-    return { cpu: num(j.cpu, 130) || null, name: text(j.name), chip: text(j.chip), fans: j.fans.slice(0, 16).map((f) => ({ id: text(f?.id), name: text(f?.name), rpm: num(f?.rpm, 30000) })).filter((f) => f.id && f.rpm != null) };
+    return { cpu: num(j.cpu, 130) || null, name: text(j.name), chip: text(j.chip), memory: (Array.isArray(j.memory) ? j.memory : []).slice(0, 16).map((m) => ({ id: text(m?.id), name: text(m?.name), temp: num(m?.temp, 130) })).filter((m) => m.id && m.temp), fans: j.fans.slice(0, 16).map((f) => ({ id: text(f?.id), name: text(f?.name), rpm: num(f?.rpm, 30000) })).filter((f) => f.id && f.rpm != null) };
   } catch { return null; }
 }
 
 export class Reader {
   #socket = null; #timer = null; #tries = 0; #on = false;
   last = null;
+  constructor(heard = () => {}) { this.heard = heard; }
   get available() { return process.platform === 'win32' && fs.existsSync(path.join(folder(), 'CekTempSensors.exe')); }
   get enabled() { return process.platform === 'win32' && fs.existsSync(copy()); }
   start() { if (this.enabled && !this.#on) { this.#on = true; this.#tries = 0; this.#connect(); } }
@@ -30,7 +31,7 @@ export class Reader {
     if (!this.#on) return;
     let rest = ''; const s = this.#socket = net.connect(PIPE);
     s.setEncoding('utf8');
-    s.on('data', (d) => { rest += d; const lines = rest.split('\n'); rest = lines.pop().slice(0, 1e5); const r = lines.length && parseLine(lines.at(-1)); if (r) { this.last = { ...r, at: Date.now() }; this.#tries = 0; } });
+    s.on('data', (d) => { rest += d; const lines = rest.split('\n'); rest = lines.pop().slice(0, 1e5); const r = lines.length && parseLine(lines.at(-1)); if (r) { this.last = { ...r, at: Date.now() }; this.#tries = 0; this.heard(r); } });
     s.on('error', () => {});
     s.on('close', async () => {
       if (this.#socket !== s || !this.#on) return;

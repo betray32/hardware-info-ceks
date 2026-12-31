@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { analyze, newer } from '../src/shared/analyze.js';
+import { SECTIONS, sources, toggled } from '../src/shared/sections.js';
+import { fromMac, fromWindows, nvidiaVersion, ratedSpeed } from '../src/engine/hardware.js';
+import { parseMacUpdates, parseNvidia } from '../src/engine/latest.js';
+import { parseAta, parseNvme, rates } from '../src/engine/smart.js';
+import { Settings } from '../src/main/settings.js';
+import { LANGS, language } from '../src/ui/i18n.js';
+
+const disk = (o = {}) => ({ id: 'd', name: 'Disk', kind: 'ssd', bus: 'NVMe', volumes: [], health: null, temp: 40, limit: 80, ...o });
+const ids = (r) => r.found.map((x) => x.id);
+const windows = (o = {}) => fromWindows({ system: [{ Manufacturer: 'Micro-Star International Co., Ltd.', Model: 'MS-7B' }], board: [{ Manufacturer: 'Micro-Star International Co., Ltd.', Product: 'B450' }], cpu: [{ Name: 'AMD Ryzen 7 5700X 8-Core Processor' }], memory: [{ Manufacturer: 'A-DATA Technology', PartNumber: 'AX4U320016G16A', Capacity: 2 ** 34, ConfiguredClockSpeed: 2667, SMBIOSMemoryType: 26 }], slots: [{ MemoryDevices: 4 }], gpu: [{ name: 'NVIDIA GeForce RTX 4060', driver: '32.0.16.1714', pnp: 'PCI\\X', date: '2026-01-01' }], ...o });
+
+test('NVMe health page', () => {
+  const b = Buffer.alloc(512); b.writeUInt16LE(313, 1); b[3] = 100; b[4] = 10; b[5] = 3; b.writeBigUInt64LE(2n, 32);
+  assert.deepEqual([parseNvme(b).temp, parseNvme(b).state, parseNvme(b).read], [40, 'good', 1024000]);
+  b[0] = 2; assert.equal(parseNvme(b).state, 'good', 'the heat warning alone is not a failure');
+  b[0] = 4; assert.equal(parseNvme(b).state, 'bad'); assert.equal(parseNvme(Buffer.alloc(5)), null);
+});
+test('ATA attributes', () => {
+  const b = Buffer.alloc(512); [[194, 38], [9, 1000], [197, 0]].forEach(([id, v], i) => { b[2 + i * 12] = id; b.writeUInt32LE(v, 7 + i * 12); });
+  assert.deepEqual([parseAta(b).temp, parseAta(b).hours, parseAta(b).state, parseAta(b, true).state], [38, 1000, 'good', 'bad']);
+  b.writeUInt32LE(3, 7 + 24); assert.equal(parseAta(b).state, 'watch'); assert.equal(parseAta(Buffer.alloc(512)), null);
+});
+test('speeds between two readings', () => {
+  const a = { at: 0, read: 0, written: 0, ops: 0, busy: 0, idle: 0 }, r = rates(a, { at: 1000, read: 1e6, written: 0, ops: 10, busy: 20, idle: 900 });
+  assert.equal(r.r, 1e6); assert.equal(r.latency, 2); assert.ok(Math.abs(r.active - .1) < 1e-9);
+  assert.equal(rates({ ...a, read: 5 }, { ...a, at: 10 }), null, 'a reconnected drive starts over'); assert.equal(rates(a, a), null);
+});
+test('versions', () => {
+  assert.equal(nvidiaVersion('32.0.16.1714'), '617.14'); assert.equal(nvidiaVersion('32.0.16.714'), '607.14'); assert.equal(nvidiaVersion('27.21.14.6089'), '460.89'); assert.equal(nvidiaVersion('x'), null);
+  assert.ok(newer('621.47', '617.14')); assert.ok(!newer('617.14', '617.14')); assert.ok(newer('10.0', '9.9'));
+});
+test('memory speed read from the part number', () => {
+  assert.equal(ratedSpeed('AX4U320016G16A', 'DDR4'), 3200); assert.equal(ratedSpeed('CMK32GX4M2E3200C16', 'DDR4'), 3200); assert.equal(ratedSpeed('M378A1K43CB2', 'DDR4'), null); assert.equal(ratedSpeed('', 'DDR4'), null);
+});
+test('Windows inventory', () => {
+  const w = windows(); assert.equal(w.board.maker, 'MSI'); assert.equal(w.cpu.name, 'AMD Ryzen 7 5700X'); assert.equal(w.memory.fixed, false); assert.equal(w.gpus[0].driver, '617.14');
+  assert.equal(windows({ memory: [{ Capacity: 2 ** 33, SMBIOSMemoryType: 35 }] }).memory.fixed, true, 'soldered memory cannot grow'); assert.ok(fromWindows({}));
+});
+test('Mac inventory with nothing in it claims nothing', () => { const m = fromMac({}); assert.equal(m.os.protection, null); assert.ok(!ids(analyze({ hw: m })).includes('sip')); });
+test('updates', () => {
+  const text = '* Label: a\n\tTitle: Safari, Version: 26.6.1, Size: 1KiB\n* Label: b\n\tTitle: macOS Sonoma 14.8.11, Version: 14.8.11, Size: 1KiB\n* Label: c\n\tTitle: macOS Tahoe 26.3, Version: 26.3, Size: 1KiB';
+  assert.deepEqual(parseMacUpdates(text, '14.8.10').map((u) => [u.title, u.major]), [['Safari 26.6.1', false], ['macOS Sonoma 14.8.11', false], ['macOS Tahoe 26.3', true]]);
+  const answer = { IDS: [{ downloadInfo: { Version: '621.47', series: [{ products: [{ productName: 'GeForce%20RTX%204060' }] }], DetailsURL: 'https://evil.example/' } }] };
+  assert.equal(parseNvidia(answer, 'NVIDIA GeForce RTX 4060').version, '621.47'); assert.equal(parseNvidia(answer, 'NVIDIA GeForce RTX 4060').url, 'https://www.nvidia.com/drivers/'); assert.equal(parseNvidia(answer, 'Quadro P400'), null); assert.equal(parseNvidia({}, 'x'), null);
+});
+test('the report', () => {
+  const r = analyze({ disks: [disk({ temp: 85 })], hw: windows(), latest: { updates: [], gpu: { version: '621.47' } } });
+  assert.equal(r.found[0].id, 'tooHot'); for (const id of ['ramSlow', 'ramSingle', 'gpuDriver']) assert.ok(ids(r).includes(id), id);
+  assert.equal(r.found.find((x) => x.id === 'gpuDriver').action, 'gpu-driver:nvidia');
+  assert.ok(!ids(analyze({ disks: [disk({ external: true, volumes: [{ name: 'E:', root: 'E:\\', total: 8e9, free: 0 }] })] })).includes('spaceCritical'), 'a full USB stick is no emergency');
+  assert.ok(analyze({}).care.length >= 2, 'there is always something to suggest');
+});
+test('both languages say the same things', () => {
+  assert.deepEqual(Object.keys(LANGS.en).sort(), Object.keys(LANGS.es).sort());
+  for (const k in LANGS.en) assert.equal(typeof LANGS.en[k], typeof LANGS.es[k], k);
+  const all = { name: 'A', used: 95, count: 2, years: 6, free: 1e9, read: 1e8, low: 5e8, temp: 90, limit: 80, kind: 'ssd', gain: 20, rated: 3200, speed: 2667, slots: 4, total: 2 ** 33, last: '2', have: '1', months: 14, card: 5, board: 3, hz: 60, max: 144, size: '1 × 1', version: '1', names: 'x', health: 70, days: 20 };
+  for (const code of ['en', 'es']) { const L = language(code, false); for (const k in LANGS.en) if (k.startsWith('f_')) assert.doesNotMatch(L.finding({ id: k.slice(2), data: all }).join(' '), /undefined|NaN|null|\[object/, k); }
+});
+test('sections of the temperature page', () => {
+  const heat = [{ id: 'gpu0', kind: 'gpu', name: 'G', temp: 50, limit: 88, load: .4 }], got = sources({ disks: [disk()], heat, load: { cpu: .2, memory: .5, gpu: null } });
+  assert.deepEqual(got.map((x) => [x.section, x.temp, x.load]), [['disks', 40, undefined], ['cpu', null, .2], ['memory', null, .5], ['gpu', 50, .4]]);
+  assert.equal(sources({}).length, 2, 'no graphics card is invented');
+  assert.deepEqual(toggled(['gpu'], 'cpu'), ['cpu', 'gpu']); const one = ['gpu']; assert.equal(toggled(one, 'gpu'), one, 'the last one stays');
+});
+test('settings survive a damaged file and refuse nonsense', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-')), f = path.join(dir, 's.json');
+  try {
+    fs.writeFileSync(f, '{"lang":"es","show":[],"top":"yes","hw":{"cpu":{},"memory":{},"gpus":[]}}'); const s = new Settings(f);
+    assert.deepEqual([s.all.lang, s.all.show, s.all.top, s.all.hw], ['es', SECTIONS, false, null]);
+    s.save({ show: ['gpu', 'gpu'] }); assert.deepEqual(s.all.show, SECTIONS); s.save({ show: ['gpu'], top: true, hw: windows() }); const again = new Settings(f).all; assert.deepEqual([again.show, again.top, again.hw.board.maker], [['gpu'], true, 'MSI']);
+    fs.writeFileSync(f, '{broken'); assert.equal(new Settings(f).all.lang, 'auto');
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});

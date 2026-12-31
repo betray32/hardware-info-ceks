@@ -1,5 +1,6 @@
 // The Mac's own sensors: chip temperature from the HID sensor hub (Apple silicon) and fans from the SMC.
 import koffi from 'koffi';
+import { eachService, property } from './iokit.js';
 
 const CF = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
 const IO = koffi.load('/System/Library/Frameworks/IOKit.framework/IOKit');
@@ -60,6 +61,7 @@ function smcRead(key) {
 export function sensors() {
   if (!smc) openSmc();
   const out = { heat: [], fans: [], fanless: false }, temp = chip();
+  try { eachService('IOAccelerator', (e) => { const v = property(e, 'PerformanceStatistics')?.['Device Utilization %']; if (v != null) out.load = Math.max(out.load ?? 0, Math.min(1, v / 100)); }); } catch { /* not told */ }
   if (temp != null) out.heat.push({ id: 'chip', name: '', kind: 'cpu', temp: Math.round(temp), limit: 100, limitKnown: false });
   if (smc.port) {
     const count = smcRead('FNum'); out.fanless = !count && smcRead('#KEY') > 0;   // the SMC answers, and knows of no fan

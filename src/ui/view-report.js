@@ -41,7 +41,7 @@ export function reportView() {
   }
   function card(x, i) {
     const [title, text] = S.L.finding(x);
-    return h('li', { class: 'finding ' + x.level, 'data-part': x.part, style: `--i:${i}` }, h('span', { class: 'badge' }, icon(x.part)), h('div', {}, h('span', { class: 'state ' + x.level }, icon(x.level), t('lv_' + x.level)), h('h2', { text: title }), h('p', { text })), x.action ? h('button', { class: 'plain outlined', text: t('act_' + x.action), onclick: () => act(x.action) }) : null);
+    return h('li', { class: 'finding ' + x.level, 'data-part': x.part, style: `--i:${i}` }, h('span', { class: 'badge' }, icon(x.part)), h('div', {}, h('span', { class: 'state ' + x.level }, icon(x.level), t('lv_' + x.level)), h('h2', { text: title }), h('p', { text })), x.action ? h('button', { class: 'plain outlined', text: t('act_' + x.action.split(':')[0]), onclick: () => act(x.action) }) : null);
   }
   function show(fresh) {
     const { found, parts, care } = S.report.result, bad = found.filter((x) => x.level === 'bad').length, watch = found.filter((x) => x.level === 'watch').length;
@@ -54,7 +54,7 @@ export function reportView() {
       h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? null : icon('good'))),
         h('h1', { text: head, tabindex: -1 }), h('p', { class: 'quiet', text: t('reportSub', f.when(S.report.at)) }),
         h('ul', { class: 'legend' }, ['bad', 'watch', 'tip', 'good', 'unknown'].filter((l) => Object.values(parts).includes(l)).map((l) => h('li', { class: 'state ' + l }, icon(l), t('lv_' + l)))),
-        h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined', text: t('save'), onclick: async () => { if (await host.call('pdf', `CekTemp+ ${new Date().toISOString().slice(0, 10)}`).catch(() => false)) toast(t('saved')); } })), lookOnline()),
+        h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined', text: t('save'), onclick: async () => { await host.call('pdf', `CekTemp+ ${new Date().toLocaleDateString('sv-SE')}`).catch(() => null).then((ok) => { if (ok !== false) toast(t(ok ? 'saved' : 'saveFail')); }); } })), lookOnline()),
       h('div', { class: 'body' }, list, h('section', { class: 'care' }, h('h2', { text: t('care') }), h('ul', {}, care.map((c) => { const [title, text] = S.L.t(c.id); return h('li', {}, icon('care'), h('div', {}, h('b', { text: title }), h('p', { text })), c.action ? h('button', { class: 'plain outlined', text: t('act_' + c.action), onclick: () => act(c.action) }) : null); })))));
   }
   if (running) el.replaceChildren(h('div', { class: 'scan' }, spinner(72), h('h1', { text: t('analyzing') }))); else if (S.report) show(false); else idle();

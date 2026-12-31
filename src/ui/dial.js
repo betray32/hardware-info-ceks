@@ -33,12 +33,12 @@ export class Dial {
     if (kind === 'hdd' || kind === 'gpu') { this.#turn = this.rotor.animate({ transform: ['rotate(0deg)', 'rotate(360deg)'] }, { duration: 4000, iterations: Infinity }); this.#turn.pause(); }
   }
   /** work: 0 at rest to 1 flat out. It moves only while the part is doing something. */
-  set({ temp, limit, asleep, work = 0 }, { t, f }, motion) {
-    const level = heatLevel(temp, limit) ?? 'none', part = temp == null ? 0 : Math.min(1, Math.max(.02, (temp - COLD) / (limit - COLD)));
+  set({ temp, limit, asleep, load = null, work = 0 }, { t, f }, motion) {
+    const used = temp == null && load != null, level = heatLevel(temp, limit) ?? (used ? 'used' : 'none'), part = used ? Math.max(.01, load) : temp == null ? 0 : Math.min(1, Math.max(.02, (temp - COLD) / (limit - COLD)));
     if (this.el.dataset.level !== level) this.el.dataset.level = level;
     this.fill.style.strokeDashoffset = String(100 - part * 100);
-    put(this.number, temp == null ? '–' : `${f.degrees(temp)}°`);
-    put(this.word, temp == null ? t(asleep ? 'asleep' : 'noSensor') : t(level));
+    put(this.number, used ? `${Math.round(load * 100)}%` : temp == null ? '–' : `${f.degrees(temp)}°`);
+    put(this.word, used ? t('inUse') : temp == null ? t(asleep ? 'asleep' : 'noSensor') : t(level));
     const rate = !motion || work < .002 ? 0 : Math.round((.25 + Math.sqrt(work) * 2.2) * 10) / 10;
     if (rate === this.#rate) return; this.#rate = rate;
     if (this.#turn) { if (rate) { this.#turn.updatePlaybackRate(rate); if (this.#turn.playState !== 'running') this.#turn.play(); } else this.#turn.pause(); }

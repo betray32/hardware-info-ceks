@@ -50,7 +50,7 @@ export function ratedSpeed(part, type) {
   return hits.length === 1 ? hits[0] : null;   // two readings are possible: better not to guess
 }
 /** NVIDIA's own number inside the one Windows uses: 32.0.16.1714 is 617.14. */
-export function nvidiaVersion(v) { const d = (v ?? '').replaceAll('.', ''); return /^\d+(\.\d+){3}$/.test(v ?? '') && d.length >= 9 ? `${d.slice(-5, -2)}.${d.slice(-2)}` : null; }
+export function nvidiaVersion(v) { const m = /^\d+\.\d+\.(\d+)\.(\d+)$/.exec(v ?? ''), d = m && m[1].at(-1) + m[2].padStart(4, '0'); return d?.length === 5 && d[0] !== '0' ? `${d.slice(0, 3)}.${d.slice(3)}` : null; }
 const vendor = (name) => (/nvidia|geforce|quadro/i.test(name) ? 'nvidia' : /amd|radeon/i.test(name) ? 'amd' : /intel/i.test(name) ? 'intel' : /apple/i.test(name) ? 'apple' : '');
 const real = (id) => /^(PCI|USB|HDAUDIO|SD)\\/i.test(id ?? '');
 
@@ -69,7 +69,7 @@ export function fromWindows(j) {
     cpu: { name: tidy(cpu.Name).replace(/ (\d+-Core )?Processor$/i, '').replace(/ CPU @.*$/, ''), cores: cpu.NumberOfCores, threads: cpu.NumberOfLogicalProcessors, mhz: cpu.MaxClockSpeed, cache: cpu.L3CacheSize ? cpu.L3CacheSize * 1024 : null, socket: tidy(cpu.SocketDesignation) },
     board: { maker: maker(board.Manufacturer), model: tidy(board.Product), revision: tidy(board.Version) },
     bios: { maker: maker(j.bios?.maker), version: tidy(j.bios?.version), date: j.bios?.date },
-    memory: { total: modules.reduce((n, m) => n + m.size, 0) || os.totalmem(), modules, slots: Math.max(slots, modules.length), max: (j.slots?.[0]?.MaxCapacityEx ?? 0) * 1024 || null, fixed: false },
+    memory: { total: modules.reduce((n, m) => n + m.size, 0) || os.totalmem(), modules, slots: Math.max(slots, modules.length), max: (j.slots?.[0]?.MaxCapacityEx ?? 0) * 1024 || null, fixed: modules.length > 0 && modules.every((m) => m.type.startsWith('LPDDR')) },
     gpus: (j.gpu ?? []).filter((g) => /^PCI\\/i.test(g.pnp ?? '')).map((g) => ({ name: tidy(g.name), vendor: vendor(g.name), vram: g.vram ?? null, driver: (vendor(g.name) === 'nvidia' && nvidiaVersion(g.driver)) || g.driver, driverDate: g.date })),
     network: net.map((n) => ({ name: tidy(n.Name), port: n.NetConnectionID ?? '', on: n.NetEnabled === true, speed: n.NetEnabled && Number(n.Speed) < 1e12 ? Number(n.Speed) : null, ...driverOf(n.PNPDeviceID) })),
     audio: (j.sound ?? []).filter((s) => real(s.PNPDeviceID) && !/virtual/i.test(s.Name)).map((s) => ({ name: tidy(s.Name), ...driverOf(s.PNPDeviceID) })),
@@ -87,7 +87,7 @@ export function fromMac(j, boot = Date.now() - os.uptime() * 1000) {
   const bytes = (s) => { const m = (s ?? '').match(/(\d+)\s*(GB|MB|TB)/); return m ? m[1] * { MB: 2 ** 20, GB: 2 ** 30, TB: 2 ** 40 }[m[2]] : 0; };
   return {
     platform: 'mac', laptop: /book/i.test(hw.machine_name ?? ''), system: { maker: 'Apple', model: tidy(hw.machine_name) },
-    os: { name: 'macOS', version, build, installed: null, boot: new Date(boot).toISOString(), secureBoot: null, protection: sw.system_integrity === 'integrity_enabled' },
+    os: { name: 'macOS', version, build, installed: null, boot: new Date(boot).toISOString(), secureBoot: null, protection: sw.system_integrity == null ? null : sw.system_integrity === 'integrity_enabled' },
     cpu: { name: chip, cores, performance: Number(p) || null, efficiency: Number(e) || null, threads: silicon ? null : os.cpus().length, mhz: null, cache: null, socket: '' },
     board: { maker: 'Apple', model: tidy(hw.machine_model), revision: '' }, bios: { maker: 'Apple', version: tidy(hw.boot_rom_version), date: null },
     memory: { total: bytes(hw.physical_memory) || os.totalmem(), modules: sticks.length ? sticks.map((m) => ({ maker: tidy(m.dimm_manufacturer), part: tidy(m.dimm_part_number), size: bytes(m.dimm_size), type: m.dimm_type ?? '', speed: parseInt(m.dimm_speed) || null, rated: null })) : [{ maker: tidy(mem.dimm_manufacturer), part: '', size: bytes(hw.physical_memory), type: mem.dimm_type ?? '', speed: null, rated: null }], slots: null, max: null, fixed: silicon },
