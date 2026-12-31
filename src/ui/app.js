@@ -1,0 +1,174 @@
+import { h, icon, put } from './dom.js';
+import { art, mark } from './art.js';
+import { language, resolve } from './i18n.js';
+import { temperatureView } from './view-temperature.js';
+import { performanceView } from './view-performance.js';
+import { hardwareView } from './view-hardware.js';
+import { reportView, review } from './view-report.js';
+import { settingsDialog } from './settings.js';
+
+const $ = (id) => document.getElementById(id);
+const VIEWS = { temperature: temperatureView, performance: performanceView, hardware: hardwareView, report: reportView };
+const KEEP = 3600e3;   // an hour of readings
+
+/** Everything the views share. */
+export const S = {
+  settings: null, L: null, view: 'temperature', mac: false, screens: [], reader: { available: false, enabled: false },
+  disks: [], heat: [], fans: [], fanless: false, sampled: false, stopped: false, history: new Map(), selected: null, drive: null,
+  hw: null, hwState: 'idle', latest: null, latestState: 'idle', report: null, speed: null, part: 'cpu',
+};
+let port = null, current = null;
+export const motion = () => S.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const send = (m) => port?.postMessage(m);
+export const chipName = (x) => x.name || S.hw?.cpu.name || S.L.t('chip');
+
+export async function save(patch) { S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
+let toastTimer;
+export function toast(text) { const e = $('toast'); put(e, text); e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 4000); }
+export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 'aria-hidden': 'true', style: `--s:${size}px` }); e.append(h('i'), h('i'), h('i')); return e; };
+
+// ---------- drawing the page ----------
+function bar() {
+  const { t } = S.L;
+  $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, onclick: () => go(v) }, icon(v), h('span', { text: t(v) }))));
+  $('gear').replaceChildren(icon('gear')); $('gear').title = t('settings'); $('gear').setAttribute('aria-label', t('settings'));
+  document.documentElement.lang = S.L.code; badge();
+}
+/** How many things to improve, next to the report's name. */
+export function badge() {
+  const n = S.report?.result.found.filter((x) => x.level !== 'tip').length ?? 0, tab = $('tab-report'); tab?.querySelector('.count')?.remove();
+  if (n && tab) tab.append(h('span', { class: 'count', text: String(n) }));
+}
+export function render() {
+  current?.destroy?.();
+  const main = $('view'); bar(); main.setAttribute('aria-labelledby', 'tab-' + S.view); main.dataset.view = S.view;
+  current = null;
+  if (S.stopped) return main.replaceChildren(h('div', { class: 'empty' }, icon('bad'), h('p', { text: S.L.t('engineGone') }), h('button', { class: 'primary', text: S.L.t('restart'), onclick: () => host.call('restart-engine') })));
+  if (!S.sampled && S.view !== 'hardware') return main.replaceChildren(h('div', { class: 'empty', role: 'status' }, spinner(64), h('p', { text: S.L.t('waking') })));
+  current = VIEWS[S.view](); main.replaceChildren(current.el); current.update?.(false);
+}
+/** Draws the page again while a picture of the old one leaves. */
+export function change(kind, fn) {
+  if (!motion() || !document.startViewTransition || document.hidden) { fn(); return Promise.resolve(); }
+  const root = document.documentElement; root.dataset.change = kind;
+  const move = document.startViewTransition(fn);
+  return move.finished.catch(() => {}).then(() => { if (root.dataset.change === kind) delete root.dataset.change; });
+}
+export function go(view, focus = false) {
+  if (view === S.view) return;
+  const names = Object.keys(VIEWS), back = names.indexOf(view) < names.indexOf(S.view);
+  change(back ? 'back' : 'next', () => { S.view = view; render(); if (focus) $('tab-' + view).focus(); });
+}
+/** The new language comes in behind a line of light. */
+export async function setLanguage(lang) {
+  await save({ lang });
+  const edge = $('edge'); if (motion() && !document.hidden) edge.animate({ transform: ['translateX(-20vw)', 'translateX(110vw)'], opacity: [1, 1] }, { duration: 850, easing: 'cubic-bezier(.5,0,.3,1)' });
+  return change('language', () => { render(); if ($('dialog').open) settingsDialog(true); });
+}
+
+// ---------- what the engine says ----------
+function remember(id, at, values) {
+  let list = S.history.get(id); if (!list) S.history.set(id, list = []);
+  list.push({ at, ...values });
+  if (list.length > 200 && at - list[0].at > KEEP + 60e3) S.history.set(id, list.filter((p) => at - p.at <= KEEP));
+}
+let lastTemps = 0, readings = 0;
+async function sample(m) {
+  if (S.reader.enabled) {
+    const r = await host.call('reader').catch(() => null);
+    S.reader.last = r;
+    if (r) { if (r.cpu) m.heat = [...m.heat, { id: 'cpu', name: r.name, kind: 'cpu', temp: r.cpu, limit: 95, limitKnown: false }]; m.fans = [...m.fans, ...r.fans.map((f) => ({ id: f.id, of: 'case', name: f.name, rpm: f.rpm, percent: null, count: 1 }))]; }
+  }
+  const first = !S.sampled, sources = m.disks.map((d) => d.id).join() !== S.disks.map((d) => d.id).join() || m.heat.length !== S.heat.length || m.fans.length !== S.fans.length;
+  Object.assign(S, { disks: m.disks, heat: m.heat, fans: m.fans, fanless: m.fanless, sampled: true, pace: m.pace });
+  for (const d of m.disks) if (d.perf) remember('p' + d.id, m.at, { r: d.perf.r, w: d.perf.w });
+  if (m.at - lastTemps > 4500) { lastTemps = m.at; for (const x of [...m.disks, ...m.heat]) if (x.temp != null) remember('t' + x.id, m.at, { v: x.temp }); }
+  // Until one is chosen, performance opens on the drive the system runs from.
+  const main = m.disks.find((d) => d.volumes.some((v) => v.root === 'C:\\' || v.root === '/System/Volumes/Data')), was = S.drive;
+  if (!m.disks.some((d) => d.id === S.drive) || (!S.driveChosen && main)) S.drive = (main ?? m.disks[0])?.id ?? null;
+  readings++; found();
+  if (!S.report && S.hw && S.hwState === 'ready' && readings > 2 && S.view !== 'report') review();
+  if (first) { splashDone(); render(); loadHardware(); } else if ((sources && (S.view === 'temperature' || S.view === 'performance')) || (was !== S.drive && S.view === 'performance')) render(); else current?.update?.(true);
+}
+window.addEventListener('message', (e) => {
+  if (e.data !== 'engine-port' || !e.ports[0]) return;
+  port?.close(); port = e.ports[0]; S.stopped = false; S.speed = S.speed?.busy ? null : S.speed;
+  port.onmessage = ({ data }) => { if (data.type === 'sample') sample(data); if (data.type === 'speed') speed(data); };
+  pace(); if (S.sampled) render();
+});
+host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) render(); });
+host.on('screens', (list) => { S.screens = list; if (S.view === 'hardware' && S.settings) render(); });
+const pace = () => send({ type: 'pace', slow: document.hidden });
+document.addEventListener('visibilitychange', () => { pace(); if (!document.hidden) current?.update?.(false); });
+
+function speed(m) {
+  const drive = S.disks.find((d) => d.id === m.id);
+  if (m.result) { save({ speeds: { ...S.settings.speeds, [S.speed.key]: m.result } }).then(() => { S.speed = null; current?.speed?.(); }); return; }
+  S.speed = m.error ? { id: m.id, error: m.error } : { ...S.speed, id: m.id, busy: true, ...m.progress };
+  if (!drive) S.speed = null;
+  current?.speed?.();
+}
+
+// ---------- slow questions, asked once ----------
+let hardwareTask = null;
+export function loadHardware(again = false) {
+  if (hardwareTask) return hardwareTask;
+  if (S.hwState === 'ready' && !again) return Promise.resolve(S.hw);
+  S.hwState = S.hw ? 'refreshing' : 'loading';
+  return hardwareTask = host.call('hardware').catch(() => null).then((hw) => {
+    hardwareTask = null; const changed = JSON.stringify(hw) !== JSON.stringify(S.hw);
+    if (hw) S.hw = hw; found(); S.hwState = S.hw ? 'ready' : 'failed';
+    if (S.view === 'hardware' && (changed || !hw)) render();
+    return S.hw;
+  });
+}
+let latestTask = null;
+export function loadLatest() {
+  S.latestState = 'loading';
+  return latestTask ??= host.call('latest').catch(() => null).then((l) => { latestTask = null; S.latest = l; S.latestState = l && (l.updates || l.gpu) ? 'ready' : 'failed'; if (S.view === 'hardware') render(); return l; });
+}
+export async function act(action) {
+  if (action === 'performance' || action === 'temperature') return go(action);
+  if (action === 'latest') { S.part = 'system'; go('hardware'); return void loadLatest().then(() => {}); }
+  await host.call('open', action);
+}
+
+// ---------- opening ----------
+let splashEnd = 0, splashMax = 0;
+const CHECKS = [['storage', () => S.sampled && S.L.t('drives', S.disks.length)], ['heat', () => { const v = [...S.disks, ...S.heat].map((x) => x.temp).filter((x) => x != null); return v.length ? S.L.t('upTo', S.L.f.temp(Math.max(...v))) : null; }], ['processor', () => S.hw?.cpu.name], ['memory', () => S.hw && S.L.f.memory(S.hw.memory.total)], ['graphics', () => S.hw?.gpus[0]?.name.replace(/^NVIDIA /, '')]];
+let lit = 0, lighting = null;
+/** The opening shows what is really being found, one part after another. */
+function found() {
+  const row = $('splash').querySelector('.checks'); if (!row || lighting) return;
+  const next = row.children[lit], text = next && CHECKS[lit][1]();
+  if (!next) return splashDone();
+  if (!text) return;
+  put(next.querySelector('b'), text); next.classList.add('on'); lit++; row.style.setProperty('--part', lit / CHECKS.length);
+  lighting = setTimeout(() => { lighting = null; found(); }, 230);
+}
+function splash() {
+  const e = $('splash'); if (!S.settings.splash || !motion()) return;
+  e.innerHTML = `<div class="waves"><i></i><i></i><i></i></div>${art({ bare: true, id: 's' })}`;
+  e.append(h('strong', { text: 'CekTemp+' }), h('p', { text: S.L.t('looking') }), h('ul', { class: 'checks' }, CHECKS.map(([id]) => h('li', {}, icon(id), h('span', { text: S.L.t(id) }), h('b', { text: '\u00a0' })))));
+  e.hidden = false; splashEnd = performance.now() + 2300; splashMax = performance.now() + 4200; setTimeout(splashDone, 4250);
+  const skip = () => { splashEnd = splashMax = 0; if (S.sampled) splashDone(); }; e.addEventListener('click', skip); window.addEventListener('keydown', skip, { once: true });
+}
+let leaving = false;
+function splashDone() {
+  const e = $('splash'), wait = splashEnd - performance.now(); if (e.hidden || leaving || (!S.sampled && !S.stopped)) return;
+  if (lit < CHECKS.length && performance.now() < splashMax) return;
+  if (wait > 0) return void setTimeout(splashDone, wait);
+  leaving = true; e.animate({ opacity: [1, 0], transform: ['scale(1)', 'scale(1.12)'] }, { duration: 380, easing: 'ease-in', fill: 'forwards' }).finished.then(() => { e.hidden = true; e.replaceChildren(); });
+}
+
+const boot = await host.call('start');
+Object.assign(S, { system: boot.system, mac: boot.mac, version: boot.version, screens: boot.screens, reader: boot.reader, settings: boot.settings, hw: boot.settings.hw, view: boot.settings.start });
+if (S.hw) S.hwState = 'refreshing';
+S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f');
+document.documentElement.classList.toggle('mac', S.mac); document.documentElement.classList.toggle('still', !motion());
+$('mark').innerHTML = mark();
+$('gear').addEventListener('click', () => settingsDialog());
+$('dialog').addEventListener('click', (e) => { if (e.target === $('dialog')) $('dialog').close(); });
+$('tabs').addEventListener('keydown', (e) => { const n = Object.keys(VIEWS), i = n.indexOf(S.view), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: n.length - 1 }[e.key]; if (to != null) { e.preventDefault(); go(n[(to + n.length) % n.length], true); } });
+window.addEventListener('keydown', (e) => { const n = Number(e.key); if ((e.ctrlKey || e.metaKey) && n >= 1 && n <= 4 && !$('dialog').open) { e.preventDefault(); go(Object.keys(VIEWS)[n - 1]); } if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); if (!$('dialog').open) settingsDialog(); } });
+splash(); if (!S.sampled) render();

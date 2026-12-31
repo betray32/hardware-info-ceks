@@ -1,0 +1,37 @@
+{
+  "name": "cektemp-plus",
+  "productName": "CekTemp+",
+  "version": "1.0.0",
+  "description": "Temperatures, disk performance and hardware check-ups for Windows and macOS",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "author": { "name": "betray32", "email": "betray32@users.noreply.github.com" },
+  "homepage": "https://github.com/betray32/hardware-info-ceks",
+  "repository": { "type": "git", "url": "git+https://github.com/betray32/hardware-info-ceks.git" },
+  "license": "MIT",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "icon": "electron scripts/icon.js",
+    "sensors": "node scripts/sensors.mjs",
+    "dist": "node scripts/sensors.mjs && electron-builder --publish never"
+  },
+  "dependencies": { "@fontsource-variable/mona-sans": "^6.0.1", "koffi": "^3.6.0" },
+  "devDependencies": { "electron": "^45.8.3", "electron-builder": "^26.18.0" },
+  "build": {
+    "appId": "com.betray32.cektemp",
+    "productName": "CekTemp+",
+    "executableName": "CekTempPlus",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**", "package.json", "!node_modules/koffi/{vendor,doc}/**", "!node_modules/koffi/src/**/*.{cc,hh,c,h,cpp,hpp,S,s,asm,inc,txt,def}", "!node_modules/@fontsource-variable/mona-sans/files/!(mona-sans-latin-wdth-normal.woff2|mona-sans-latin-ext-wdth-normal.woff2)"],
+    "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
+    "electronLanguages": ["en-US", "es", "es-419"],
+    "artifactName": "CekTempPlus-${version}-${os}-${arch}.${ext}",
+    "npmRebuild": false,
+    "win": { "icon": "build/icon.ico", "target": [{ "target": "nsis", "arch": ["x64"] }], "extraResources": [{ "from": "native/dist", "to": "sensors" }] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false, "include": "build/installer.nsh" },
+    "mac": { "icon": "build/icon-mac.png", "category": "public.app-category.utilities", "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }, { "target": "zip", "arch": ["arm64", "x64"] }], "identity": "-", "hardenedRuntime": false, "gatekeeperAssess": false }
+  }
+}

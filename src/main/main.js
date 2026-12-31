@@ -1,0 +1,106 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, Notification, powerMonitor, protocol, screen, utilityProcess } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Settings } from './settings.js';
+import { Reader } from './reader.js';
+import * as links from './links.js';
+import { language, resolve } from '../ui/i18n.js';
+
+const here = import.meta.dirname, mac = process.platform === 'darwin';
+const UI = path.join(here, '..', 'ui'), SHARED = path.join(here, '..', 'shared');
+const FONTS = path.join(here, '..', '..', 'node_modules', '@fontsource-variable', 'mona-sans', 'files');
+const HOME = 'cektemp://app/index.html', GROUND = '#04062a';
+
+if (process.env.CEKTEMP_PROFILE) app.setPath('userData', process.env.CEKTEMP_PROFILE);
+protocol.registerSchemesAsPrivileged([{ scheme: 'cektemp', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.setAppUserModelId('com.betray32.cektemp');
+
+let win = null, engine = null, settings = null, latest = null, hw = null;
+const reader = new Reader();
+const words = () => language(resolve(settings.all.lang, app.getLocale()), settings.all.units === 'f');
+
+// ---------- the process that reads the sensors ----------
+function startEngine() {
+  const old = engine; engine = null; old?.kill();
+  const mine = engine = utilityProcess.fork(path.join(here, '..', 'engine', 'process.js'), [], { serviceName: 'CekTemp sensors' });
+  const { port1, port2 } = new MessageChannelMain();
+  mine.postMessage(null, [port1]);
+  win.webContents.postMessage('engine-port', null, [port2]);
+  mine.on('message', (m) => { if (m.hot) alertHot(m.hot); if (m.reply) waiting.get(m.reply.id)?.(m.reply); });
+  mine.on('exit', () => {
+    for (const done of waiting.values()) done({ error: true }); waiting.clear();
+    if (engine === mine) { engine = null; if (win && !win.isDestroyed()) win.webContents.send('engine-exit'); }
+  });
+}
+const waiting = new Map(); let asked = 0;
+/** Asks the engine for something slow, so this process never waits for it. */
+const ask = (what, data) => new Promise((done) => {
+  if (!engine) return done(null);
+  const id = ++asked; waiting.set(id, (r) => { waiting.delete(id); done(r.error ? null : r.value); });
+  engine.postMessage({ ask: what, id, data });
+});
+function alertHot({ name, temp, limit }) {
+  if (!settings.all.alerts || !Notification.isSupported()) return;
+  const { t, f } = words(), n = new Notification({ title: t('hotTitle', name || t('chip')), body: t('hotBody', f.temp(temp), f.temp(limit)) });
+  n.on('click', () => { win?.show(); win?.focus(); }); n.show();
+}
+
+// ---------- window ----------
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1260, height: 820, minWidth: 800, minHeight: 560, show: false, backgroundColor: GROUND, icon: path.join(UI, 'assets', 'icon.png'),
+    titleBarStyle: mac ? 'hiddenInset' : 'hidden', ...(!mac && { titleBarOverlay: { color: GROUND, symbolColor: '#e9efff', height: 52 } }), ...(mac && { trafficLightPosition: { x: 18, y: 19 } }),
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => { if (e.url !== HOME) e.preventDefault(); });
+  wc.on('did-finish-load', startEngine);
+  wc.on('render-process-gone', (_, d) => { if (d.reason !== 'clean-exit' && win && !win.isDestroyed()) win.reload(); });
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { win = null; const old = engine; engine = null; old?.kill(); reader.stop(); });
+  win.loadURL(HOME);
+}
+const screens = () => screen.getAllDisplays().map((d) => ({ name: d.label, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency), internal: d.internal }));
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+async function serve(request) {
+  const url = new URL(request.url), p = decodeURIComponent(url.pathname);
+  const [base, rel] = p.startsWith('/shared/') ? [SHARED, p.slice(8)] : p.startsWith('/fonts/') ? [FONTS, p.slice(7)] : [UI, p.slice(1)];
+  const file = path.join(base, rel), r = path.relative(base, file);
+  if (url.host !== 'app' || !r || r.startsWith('..') || path.isAbsolute(r)) return new Response('', { status: 403 });
+  try { return new Response(await fs.promises.readFile(file), { headers: { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' } }); } catch { return new Response('', { status: 404 }); }
+}
+
+// ---------- what the window can ask for ----------
+const calls = {
+  start: () => ({ settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), reader: { available: reader.available, enabled: reader.enabled } }),
+  save: (patch) => { const { hw: _, ...rest } = patch ?? {}; return settings.save(rest); },
+  hardware: async () => { const found = await ask('hardware'); if (found) { hw = found; settings.save({ hw }); } return found; },
+  latest: async () => { const known = hw ?? settings.all.hw; if (!known) return null; latest = await ask('latest', known); return latest; },
+  open: (name) => links.open(String(name), { hw: hw ?? settings.all.hw, latest }),
+  reader: () => (reader.last && Date.now() - reader.last.at < 8000 ? reader.last : null),
+  'reader-change': async (on) => ({ result: await reader.change(on === true), enabled: reader.enabled }),
+  'restart-engine': () => { if (!engine && win) startEngine(); },
+  pdf: async (name) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (canceled || !filePath) return false;
+    await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); return true;
+  },
+};
+for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) => { if (e.senderFrame?.url !== HOME) throw new Error('denied'); return fn(arg); });
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else if (app.isReady()) createWindow(); });
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(() => {
+    settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
+    nativeTheme.themeSource = 'dark';
+    Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    protocol.handle('cektemp', serve);
+    createWindow(); reader.start();
+    for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => win?.webContents.send('screens', screens()));
+    powerMonitor.on('resume', () => engine?.postMessage({ ask: 'awake' }));
+  });
+}

@@ -1,0 +1,11 @@
+The optional sensor helper of CekTemp+ includes, unmodified:
+
+LibreHardwareMonitorLib 0.9.6, Mozilla Public License 2.0
+  Source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+  Its own dependencies: HidSharp (Apache-2.0), BlackSharp.Core and DiskInfoToolkit and RAMSPDToolkit (MPL-2.0),
+  and .NET libraries by Microsoft (MIT). See THIRD-PARTY-NOTICES.txt in that repository.
+
+PawnIO 2.2.0 setup, GNU General Public License 2.0 with an exception for programs that talk to it through device IO control
+  Source: https://github.com/namazso/PawnIO and https://github.com/namazso/PawnIO.Setup
+
+The helper itself (CekTempSensors.cs) is part of CekTemp+, under the MIT license.
