@@ -24,12 +24,15 @@ $drv=@(Get-CimInstance Win32_PnPSignedDriver -Property DeviceID,DeviceName,Drive
  system=G Win32_ComputerSystem Manufacturer,Model,PCSystemType; board=G Win32_BaseBoard Manufacturer,Product,Version
  bios=@{maker=$bios.Manufacturer;version=$bios.SMBIOSBIOSVersion;date=D $bios.ReleaseDate}
  os=@{name=$os.Caption;build="$($cv.CurrentBuild).$($cv.UBR)";version=$cv.DisplayVersion;installed=D $os.InstallDate;boot=D $os.LastBootUpTime}
- cpu=G Win32_Processor Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed,L3CacheSize,SocketDesignation
- memory=G Win32_PhysicalMemory Manufacturer,PartNumber,Capacity,Speed,ConfiguredClockSpeed,SMBIOSMemoryType,FormFactor
+ cpu=G Win32_Processor Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed,L2CacheSize,L3CacheSize,SocketDesignation,Description,VirtualizationFirmwareEnabled
+ memory=G Win32_PhysicalMemory Manufacturer,PartNumber,Capacity,Speed,ConfiguredClockSpeed,SMBIOSMemoryType,FormFactor,DeviceLocator,BankLabel,ConfiguredVoltage
  slots=G Win32_PhysicalMemoryArray MemoryDevices,MaxCapacityEx
  gpu=@(Get-CimInstance Win32_VideoController | ForEach-Object { @{name=$_.Name;driver=$_.DriverVersion;date=D $_.DriverDate;pnp=$_.PNPDeviceID;vram=$vram[$_.Name]} })
  net=G Win32_NetworkAdapter Name,NetConnectionID,Speed,NetEnabled,PNPDeviceID 'PhysicalAdapter=TRUE'
  sound=G Win32_SoundDevice Name,PNPDeviceID,Manufacturer
+ monitors=@(Get-CimInstance -Namespace root\\wmi WmiMonitorID | ForEach-Object { @{id=$_.InstanceName;name=-join($_.UserFriendlyName|Where-Object {$_}|ForEach-Object {[char]$_});maker=-join($_.ManufacturerName|Where-Object {$_}|ForEach-Object {[char]$_});year=$_.YearOfManufacture} })
+ plugs=@(Get-CimInstance -Namespace root\\wmi WmiMonitorConnectionParams | ForEach-Object { @{id=$_.InstanceName;kind=$_.VideoOutputTechnology} })
+ sizes=@(Get-CimInstance -Namespace root\\wmi WmiMonitorBasicDisplayParams | ForEach-Object { @{id=$_.InstanceName;w=$_.MaxHorizontalImageSize;h=$_.MaxVerticalImageSize} })
  battery=@{present=[bool](Get-CimInstance Win32_Battery);full=$full;design=$design}
  trouble=G Win32_PnPEntity Name,ConfigManagerErrorCode 'ConfigManagerErrorCode<>0 AND ConfigManagerErrorCode<>22 AND ConfigManagerErrorCode<>45'
  secure=(Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\State').UEFISecureBootEnabled
@@ -54,29 +57,50 @@ export function nvidiaVersion(v) { const m = /^\d+\.\d+\.(\d+)\.(\d+)$/.exec(v ?
 const vendor = (name) => (/nvidia|geforce|quadro/i.test(name) ? 'nvidia' : /amd|radeon/i.test(name) ? 'amd' : /intel/i.test(name) ? 'intel' : /apple/i.test(name) ? 'apple' : '');
 const real = (id) => /^(PCI|USB|HDAUDIO|SD)\\/i.test(id ?? '');
 
+const SCREENS = { SAM: 'Samsung', AUS: 'ASUS', ACI: 'ASUS', GSM: 'LG', LGD: 'LG', DEL: 'Dell', ACR: 'Acer', BNQ: 'BenQ', AOC: 'AOC', HWP: 'HP', HPN: 'HP', MSI: 'MSI', LEN: 'Lenovo', PHL: 'Philips', VSC: 'ViewSonic', GBT: 'Gigabyte', APP: 'Apple', SNY: 'Sony', EIZ: 'EIZO', IVM: 'iiyama', AUO: 'AU Optronics', BOE: 'BOE', CMN: 'Innolux', SHP: 'Sharp', HKC: 'HKC', XMI: 'Xiaomi', HUA: 'Huawei' };
+const PLUGS = { 0: 'VGA', 4: 'DVI', 5: 'HDMI', 6: 'LVDS', 10: 'DisplayPort', 11: 'eDP', 15: 'Miracast' };
+/** What each screen says of itself. The id is what ties it to its place on the desktop. */
+function monitors(j) {
+  const of = (list, id) => (list ?? []).find((x) => x.id === id);
+  return (j.monitors ?? []).map((m) => { const size = of(j.sizes, m.id), plug = of(j.plugs, m.id)?.kind; return { id: m.id.replace(/_\d+$/, '').replace(/\\/g, '#').toUpperCase(), name: tidy(m.name), maker: SCREENS[m.maker] ?? m.maker ?? '', year: m.year > 1990 ? m.year : null, inches: size?.w && size.h ? Math.round(Math.hypot(size.w, size.h) / 2.54 * 10) / 10 : null, plug: PLUGS[plug] ?? (plug >= 0x80000000 || plug < 0 ? 'internal' : '') }; });
+}
 export function fromWindows(j) {
   const [sys = {}] = j.system ?? [], [board = {}] = j.board ?? [], [cpu = {}] = j.cpu ?? [], drivers = j.drivers ?? [];
   const driverOf = (id) => { const d = drivers.find((x) => x.id?.toLowerCase() === id?.toLowerCase()); return d ? { driver: d.version, driverDate: d.date, driverBy: d.by } : {}; };
   const modules = (j.memory ?? []).map((m) => {
     const type = RAM[m.SMBIOSMemoryType] ?? '', part = tidy(m.PartNumber);
-    return { maker: maker(m.Manufacturer), part, size: Number(m.Capacity), type, speed: m.ConfiguredClockSpeed || m.Speed || null, rated: ratedSpeed(part, type) };
+    return { maker: maker(m.Manufacturer), part, size: Number(m.Capacity), type, speed: m.ConfiguredClockSpeed || m.Speed || null, rated: ratedSpeed(part, type), slot: [tidy(m.BankLabel).replace(/^P0 /, ''), tidy(m.DeviceLocator)].filter(Boolean).join(', '), volts: m.ConfiguredVoltage ? m.ConfiguredVoltage / 1000 : null };
   });
   const slots = (j.slots ?? []).reduce((n, s) => n + (s.MemoryDevices ?? 0), 0);
   const net = (j.net ?? []).filter((n) => real(n.PNPDeviceID));
   return {
     platform: 'win', laptop: sys.PCSystemType === 2, system: { maker: maker(sys.Manufacturer), model: tidy(sys.Model) },
     os: { name: tidy(j.os?.name).replace(/^Microsoft /, ''), version: j.os?.version ?? '', build: j.os?.build ?? '', installed: j.os?.installed, boot: j.os?.boot, secureBoot: j.secure == null ? null : j.secure === 1 },
-    cpu: { name: tidy(cpu.Name).replace(/ (\d+-Core )?Processor$/i, '').replace(/ CPU @.*$/, ''), cores: cpu.NumberOfCores, threads: cpu.NumberOfLogicalProcessors, mhz: cpu.MaxClockSpeed, cache: cpu.L3CacheSize ? cpu.L3CacheSize * 1024 : null, socket: tidy(cpu.SocketDesignation) },
+    cpu: { name: tidy(cpu.Name).replace(/ (\d+-Core )?Processor$/i, '').replace(/ CPU @.*$/, ''), cores: cpu.NumberOfCores, threads: cpu.NumberOfLogicalProcessors, mhz: cpu.MaxClockSpeed, cache: cpu.L3CacheSize ? cpu.L3CacheSize * 1024 : null, cache2: cpu.L2CacheSize ? cpu.L2CacheSize * 1024 : null, socket: tidy(cpu.SocketDesignation), virtual: cpu.VirtualizationFirmwareEnabled ?? null },
     board: { maker: maker(board.Manufacturer), model: tidy(board.Product), revision: tidy(board.Version) },
     bios: { maker: maker(j.bios?.maker), version: tidy(j.bios?.version), date: j.bios?.date },
     memory: { total: modules.reduce((n, m) => n + m.size, 0) || os.totalmem(), modules, slots: Math.max(slots, modules.length), max: (j.slots?.[0]?.MaxCapacityEx ?? 0) * 1024 || null, fixed: modules.length > 0 && modules.every((m) => m.type.startsWith('LPDDR')) },
     gpus: (j.gpu ?? []).filter((g) => /^PCI\\/i.test(g.pnp ?? '')).map((g) => ({ name: tidy(g.name), vendor: vendor(g.name), vram: g.vram ?? null, driver: (vendor(g.name) === 'nvidia' && nvidiaVersion(g.driver)) || g.driver, driverDate: g.date })),
     network: net.map((n) => ({ name: tidy(n.Name), port: n.NetConnectionID ?? '', on: n.NetEnabled === true, speed: n.NetEnabled && Number(n.Speed) < 1e12 ? Number(n.Speed) : null, ...driverOf(n.PNPDeviceID) })),
     audio: (j.sound ?? []).filter((s) => real(s.PNPDeviceID) && !/virtual/i.test(s.Name)).map((s) => ({ name: tidy(s.Name), ...driverOf(s.PNPDeviceID) })),
+    monitors: monitors(j),
     battery: j.battery?.present ? { health: j.battery.full && j.battery.design ? Math.min(100, Math.round(j.battery.full / j.battery.design * 100)) : null, cycles: null } : null,
     trouble: (j.trouble ?? []).map((t) => ({ name: tidy(t.Name), code: t.ConfigManagerErrorCode })),
   };
 }
+
+/** Gadgets on a Mac: what is plugged in by USB, paired and near, or its own camera. */
+function gadgets(j) {
+  const out = [], add = (kind, name, link, charge = null, maker = '') => { if (name && !out.some((x) => x.name === name)) out.push({ id: `${kind} ${name}`, kind, name, maker, link, charge, also: [] }); };
+  const guess = (n) => (/game|controller|dualsense|dualshock|joy-?con/i.test(n) ? 'gamepad' : /keyboard|teclado/i.test(n) ? 'keyboard' : /mouse|trackpad/i.test(n) ? 'mouse' : /headphone|headset|airpods|speaker/i.test(n) ? 'headset' : /micro|\bmic\b/i.test(n) ? 'microphone' : /camera|webcam/i.test(n) ? 'camera' : /iphone|ipad|phone/i.test(n) ? 'phone' : /ssd|disk|flash|storage/i.test(n) ? 'drive' : 'other');
+  const walk = (list) => { for (const x of list ?? []) { const name = tidy(x._name); if (!/bus$|hub/i.test(name) && !x.host_controller) add(guess(name), name, 'usb', null, tidy(x.manufacturer ?? x.USBDeviceKeyVendorName)); walk(x._items); } };
+  walk(j.SPUSBDataType); walk(j.SPUSBHostDataType);
+  for (const b of j.SPBluetoothDataType ?? []) for (const d of b.device_connected ?? []) for (const [name, x] of Object.entries(d)) add(guess(`${x.device_minorType ?? ''} ${name}`), tidy(name), 'bluetooth', parseInt(x.device_batteryLevelMain ?? x.device_batteryLevelLeft) || null);
+  for (const b of j.SPBluetoothDataType ?? []) { const c = b.controller_properties; if (c?.controller_chipset) out.push({ id: 'radio', kind: 'radio', name: 'Bluetooth', maker: '', link: 'internal', charge: null, chip: c.controller_chipset.replace('_', ' '), also: [] }); }
+  for (const c of j.SPCameraDataType ?? []) add('camera', tidy(c._name), 'internal');
+  return out;
+}
+const macScreens = (j) => (j.SPDisplaysDataType ?? []).flatMap((g) => g.spdisplays_ndrvs ?? []).filter((d) => d.spdisplays_online !== 'spdisplays_no').map((d) => { const [, w, h] = /(\d+) ?x ?(\d+)/.exec(d._spdisplays_pixels ?? '') ?? [], hz = Math.round(Number(/@ ?([\d.]+) ?Hz/.exec(d._spdisplays_resolution ?? '')?.[1])) || null, own = /internal/.test(d.spdisplays_connection_type ?? ''); return { w: Number(w) || 0, h: Number(h) || 0, hz: hz ?? 0, max: hz ?? 0, primary: d.spdisplays_main === 'spdisplays_yes', name: own ? '' : tidy(d._name), maker: '', year: Number(d['_spdisplays_display-year']) || null, inches: null, plug: own ? 'internal' : '' }; }).filter((d) => d.w);
 
 export function fromMac(j, boot = Date.now() - os.uptime() * 1000) {
   const hw = j.SPHardwareDataType?.[0] ?? {}, sw = j.SPSoftwareDataType?.[0] ?? {}, mem = j.SPMemoryDataType?.[0] ?? {}, chip = tidy(hw.chip_type ?? hw.cpu_type), silicon = /^Apple/.test(chip);
@@ -93,17 +117,19 @@ export function fromMac(j, boot = Date.now() - os.uptime() * 1000) {
     memory: { total: bytes(hw.physical_memory) || os.totalmem(), modules: sticks.length ? sticks.map((m) => ({ maker: tidy(m.dimm_manufacturer), part: tidy(m.dimm_part_number), size: bytes(m.dimm_size), type: m.dimm_type ?? '', speed: parseInt(m.dimm_speed) || null, rated: null })) : [{ maker: tidy(mem.dimm_manufacturer), part: '', size: bytes(hw.physical_memory), type: mem.dimm_type ?? '', speed: null, rated: null }], slots: null, max: null, fixed: silicon },
     gpus: (j.SPDisplaysDataType ?? []).map((g) => ({ name: tidy(g.sppci_model), vendor: vendor(g.sppci_model ?? ''), vram: bytes(g.spdisplays_vram) || null, cores: Number(g.sppci_cores) || null, driver: null, driverDate: null })),
     network: Object.entries(os.networkInterfaces()).filter(([n, a]) => /^en\d/.test(n) && a.some((x) => x.family === 'IPv4')).map(([n]) => ({ name: n === 'en0' && /book/i.test(hw.machine_name ?? '') ? 'Wi-Fi' : n, port: n, on: true, speed: null })),
-    audio: [], battery: bat ? { health: parseInt(bat.sppower_battery_health_maximum_capacity) || null, cycles: bat.sppower_battery_cycle_count ?? null } : null, trouble: [],
+    screens: macScreens(j), devices: gadgets(j),
+    audio: (j.SPAudioDataType ?? []).flatMap((x) => x._items ?? []).filter((x) => /builtin|hdmi|displayport|usb/.test(x.coreaudio_device_transport ?? '')).map((x) => ({ name: tidy(x._name) })), battery: bat ? { health: parseInt(bat.sppower_battery_health_maximum_capacity) || null, cycles: bat.sppower_battery_cycle_count ?? null } : null, trouble: [],
   };
 }
 
 export async function hardware() {
   if (process.platform === 'darwin') {
-    const { stdout } = await run('/usr/sbin/system_profiler', ['-json', 'SPHardwareDataType', 'SPDisplaysDataType', 'SPMemoryDataType', 'SPSoftwareDataType', 'SPPowerDataType'], { timeout: 60000, maxBuffer: 16e6 });
+    const { stdout } = await run('/usr/sbin/system_profiler', ['-json', 'SPHardwareDataType', 'SPDisplaysDataType', 'SPMemoryDataType', 'SPSoftwareDataType', 'SPPowerDataType', 'SPUSBDataType', 'SPUSBHostDataType', 'SPBluetoothDataType', 'SPCameraDataType', 'SPAudioDataType'], { timeout: 60000, maxBuffer: 16e6 });
     return fromMac(JSON.parse(stdout));
   }
   const hw = fromWindows(await powershell(WINDOWS, 60000));
   const { refreshRates } = await import('./screens-win.js');
-  hw.screens = refreshRates();
+  hw.screens = refreshRates().map(({ id, ...s }) => { const m = hw.monitors.find((x) => id.includes(x.id)); return { ...s, ...(m && { name: m.name, maker: m.maker, year: m.year, inches: m.inches, plug: m.plug }) }; }); delete hw.monitors;
+  try { hw.devices = (await import('./devices-win.js')).devices(); } catch { hw.devices = []; }
   return hw;
 }

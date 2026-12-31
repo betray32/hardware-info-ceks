@@ -1,13 +1,15 @@
 import { h, icon } from './dom.js';
-import { S, change, motion, pin, press, render, save, setLanguage } from './app.js';
+import { versionsPage } from './parts.js';
+import { S, change, loadHardware, loadLatest, motion, pin, press, render, save, setLanguage } from './app.js';
 import { switchSensors } from './view-temperature.js';
 import { GROUPS, KEYS, cap, written } from './keys.js';
 
-const PAGES = ['look', 'watch', 'keys', 'info'], PICS = { look: 'look', watch: 'temperature', keys: 'keys', info: 'tip' };
+const PAGES = ['look', 'watch', 'versions', 'keys', 'info'], PICS = { versions: 'versions', look: 'look', watch: 'temperature', keys: 'keys', info: 'tip' };
 const ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 /** Shortcuts that go together take one line of the list. */
 const RANGES = { section: 'k_sectionAny', only: 'k_onlyAny', page: 'k_pageAny', move: 'k_moveAny' };
 let page = 'look';
+export const settingsPage = () => page;
 
 export function settingsDialog(again = false, to = null) {
   const d = document.getElementById('dialog'), { t } = S.L, x = S.settings; if (to) page = to;
@@ -19,9 +21,10 @@ export function settingsDialog(again = false, to = null) {
     look: () => [
       row('language', choose('lang', [['auto', t('auto')], ['es', 'Español'], ['en', 'English']], setLanguage)),
       row('units', choose('units', [['c', '°C'], ['f', '°F']], async (units) => { await save({ units }); await change('fade', () => { render(); settingsDialog(true); }); })),
-      row('startView', choose('start', ['temperature', 'performance', 'hardware', 'report'].map((v) => [v, t(v)]), async (start) => { await save({ start }); settingsDialog(true); })),
+      row('startView', choose('start', ['temperature', 'hardware', 'performance', 'report'].map((v) => [v, t(v)]), async (start) => { await save({ start }); settingsDialog(true); })),
       row('splash', toggle('splash')), row('motion', toggle('motion', render))],
-    watch: () => [row('top', toggle('top'), t('topText')), row('notices', toggle('notices'), t('noticesText')), row('alerts', toggle('alerts'), t('alertsText')), ...(sensors ? [row('extra', sensors, t('sensorsText'))] : [])],
+    versions: () => versionsPage(loadLatest),
+    watch: () => [row('tray', toggle('tray'), t('trayText')), row('top', toggle('top'), t('topText')), row('notices', toggle('notices'), t('noticesText')), row('alerts', toggle('alerts'), t('alertsText')), ...(sensors ? [row('extra', sensors, t('sensorsText'))] : [])],
     keys: keyMap,
     info: () => [h('div', { class: 'about' }, h('div', { class: 'logo' }, document.querySelector('#mark svg').cloneNode(true)), h('h3', { text: 'CekTemp+' }), h('p', { text: t('version', S.version) }), h('p', { class: 'quiet', text: t('aboutText') }), h('p', { class: 'quiet', text: t('credits') }), h('button', { class: 'plain outlined', text: t('code'), onclick: () => host.call('open', 'code') }))],
   };
@@ -31,6 +34,7 @@ export function settingsDialog(again = false, to = null) {
   nav.addEventListener('keydown', (e) => { const i = PAGES.indexOf(page), n = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (n) { e.preventDefault(); show(PAGES[(i + n + PAGES.length) % PAGES.length], true); } });
   d.className = 'settings'; d.dataset.page = page;
   d.replaceChildren(h('header', {}, h('h2', { text: t('settings') }), h('button', { class: 'icon', 'aria-label': t('close'), onclick: () => d.close() }, icon('close'))), h('div', { class: 'settings-body' }, nav, body));
+  if (page === 'versions' && !S.hw) loadHardware().then(() => { if (d.open && page === 'versions') settingsDialog(true); });
   if (!d.open) { d.showModal(); d.querySelector('#set-' + page).focus(); }
 }
 

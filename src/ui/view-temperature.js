@@ -5,6 +5,8 @@ import { S, change, hintFor, motion, partName, render, save, spinner, toast, wat
 import { heatLevel } from '../shared/analyze.js';
 import { SECTIONS, toggled } from '../shared/sections.js';
 import { tableButton } from './table.js';
+import { picker } from './modes.js';
+import { bars, heat, inside, pie } from './temp-modes.js';
 
 const heatOf = (x) => (x.temp == null ? -999 : x.temp - x.limit);
 /** How hard each part is working, from 0 to 1, to give the drawings their pace. */
@@ -17,25 +19,35 @@ export function temperatureView() {
   if (!list.some((x) => x.id === S.selected)) S.selected = [...list].sort((a, b) => heatOf(b) - heatOf(a))[0].id;
   const now = () => all().find((x) => x.id === S.selected) ?? all()[0], title = partName;
   /** What its chart draws: degrees, or how much is in use when it has no thermometer. */
-  const usage = (x) => x.temp == null && x.load != null, past = (x) => S.history.get((usage(x) ? 'u' : 't') + x.id) ?? [], share = (v) => `${Math.round(v)}%`;
+  const usage = (x) => x.temp == null && x.load != null, past = (x) => S.history.get((usage(x) ? 'u' : 't') + x.id) ?? [];
   const place = (x) => (x.volumes ? x.volumes.map((v) => [v.name, v.label].filter(Boolean).join(' ')).join(', ') || t(x.kind) : t('s_' + x.section));
 
+  const note = (x) => (x.temp == null ? t(x.section === 'disks' ? (x.asleep ? 'asleepNote' : 'noSensorNote') : x.section === 'gpu' ? 'noHeatGpu' : S.reader.available && !S.reader.enabled ? 'noHeatYet' : x.section === 'memory' ? 'noHeatMemory' : 'noHeatHere') : t(x.limitKnown ? 'limitKnown' : 'limitUsual', f.temp(x.limit)));
+  /** A name that fits under a small drawing. */
+  const short = (x) => (x.section !== 'disks' ? t('s_' + x.section) : x.volumes?.map((v) => v.name).filter(Boolean).join(' ') || t(x.kind));
+  const fans = fanPanel(), mode = S.settings.tempMode, c = { all, now, usage, past, place, title, note, short, fans, pick(id) { if (id === S.selected) return; S.selected = id; view.build(); view.update(false); } };
+  const view = { dials, bars, pie, case: inside, heat }[mode](c); view.build();
+  const top = sections(); top.append(h('span', { class: 'gap' }), picker('tempMode'));
+  return { el: h('div', { class: 'temperature as-' + mode }, top, view.el, fans.el ?? ''), update(live) { view.update(live); fans.update(); }, move: view.move, destroy() { view.destroy(); } };
+}
+/** One large instrument with its history, and the rest around it. */
+function dials(c) {
+  const { all, now, usage, past, place, title, note } = c, { t, f } = S.L, list = all(), share = (v) => `${Math.round(v)}%`;
   let hero = null, chart = null, mode = false;
   const stage = h('div', { class: 'stage' }), name = h('h1'), use = h('p', { class: 'limit', hidden: true }), where = h('p', { class: 'where' }), limit = h('p', { class: 'limit' }), extremes = h('dl', { class: 'extremes' });
   const history = h('section', { class: 'panel history' });
   const small = new Map(), strip = h('div', { class: 'strip' + (list.length === 1 ? ' one' : list.length > 6 ? ' many' : ''), style: `--n:${Math.ceil(list.length / 2)}`, role: 'radiogroup', 'aria-label': t('temperature') });
   for (const x of list) {
-    const dial = new Dial(x.kind), b = h('button', { class: 'source', role: 'radio', onclick: () => pick(x.id) }, dial.el, h('b'), h('span', { text: title(x), title: title(x) }));
+    const dial = new Dial(x.kind), b = h('button', { class: 'source', role: 'radio', onclick: () => c.pick(x.id) }, dial.el, h('b'), h('span', { text: title(x), title: title(x) }));
     small.set(x.id, { dial, b, place: b.children[1] }); strip.append(b);
   }
-  strip.addEventListener('keydown', (e) => { const ids = [...small.keys()], i = ids.indexOf(S.selected), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); pick(ids[(i + d + ids.length) % ids.length]); small.get(S.selected).b.focus(); } });
+  strip.addEventListener('keydown', (e) => { const ids = [...small.keys()], i = ids.indexOf(S.selected), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); c.pick(ids[(i + d + ids.length) % ids.length]); small.get(S.selected).b.focus(); } });
 
   /** One dial to a side, or to the row above or below. */
   function move(dx, dy) {
     const all = [...small.values()].map((x) => x.b), i = [...small.keys()].indexOf(S.selected), top = all[0].offsetTop, wide = Math.max(1, all.filter((b) => b.offsetTop === top).length), to = i + dx + dy * wide;
-    if (all[to]) { pick([...small.keys()][to]); all[to].scrollIntoView({ block: 'nearest' }); }
+    if (all[to]) { c.pick([...small.keys()][to]); all[to].scrollIntoView({ block: 'nearest' }); }
   }
-  function pick(id) { if (id === S.selected) return; S.selected = id; build(); update(false); }
   function build() {
     const x = now(); hero = new Dial(x.kind, true); stage.replaceChildren(hero.el);
     if (motion()) hero.el.animate({ opacity: [.2, 1] }, { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -52,18 +64,15 @@ export function temperatureView() {
   function update(live) {
     const x = now(); if (usage(x) !== mode) build();   // its thermometer came or went
     const level = heatLevel(x.temp, x.limit), points = past(x), say = mode ? share : f.temp;
-    put(name, title(x)); put(where, place(x)); put(limit, x.temp == null ? t(x.section === 'disks' ? (x.asleep ? 'asleepNote' : 'noSensorNote') : x.section === 'gpu' ? 'noHeatGpu' : S.reader.available && !S.reader.enabled ? 'noHeatYet' : x.section === 'memory' ? 'noHeatMemory' : 'noHeatHere') : t(x.limitKnown ? 'limitKnown' : 'limitUsual', f.temp(x.limit)));
+    put(name, title(x)); put(where, place(x)); put(limit, note(x));
     const more = x.temp != null && x.load != null; use.hidden = !more; if (more) put(use, t('usedNow', share(x.load * 100)));
     stage.dataset.level = level ?? 'none'; hero.set({ ...x, work: work(x) }, S.L, motion());
     const v = points.map((p) => p.v), key = v.length ? `${Math.min(...v)} ${Math.max(...v)}` : '';
     if (extremes.dataset.key !== key) { extremes.dataset.key = key; extremes.replaceChildren(...(v.length ? [[t('lowest'), Math.min(...v)], [t('highest'), Math.max(...v)]].map(([k, n]) => h('div', {}, h('dt', { text: k }), h('dd', { text: say(n) }))) : [])); }
     const last = points.at(-1)?.at; if (chart.lastAt !== last || !live) { chart.set(points, live && motion()); chart.lastAt = last; }
     for (const y of all()) { const e = small.get(y.id); if (e) { e.dial.set({ ...y, work: work(y) }, S.L, motion()); put(e.place, place(y)); } }
-    fans.update();
   }
-  const fans = fanPanel();
-  build();
-  return { el: h('div', { class: 'temperature' }, sections(), h('section', { class: 'hero' }, stage, h('div', { class: 'words' }, name, where, limit, use, extremes)), h('div', { class: 'side' }, history, strip), fans.el ?? ''), update, move, destroy: () => chart.destroy() };
+  return { el: [h('section', { class: 'hero' }, stage, h('div', { class: 'words' }, name, where, limit, use, extremes)), h('div', { class: 'side' }, history, strip)], build, update, move, destroy: () => chart?.destroy() };
 }
 
 /** Changes what is watched. The focus stays where it was when a button asked for it. */
@@ -81,27 +90,30 @@ function sections() {
 
 function fanPanel() {
   const { t } = S.L, show = S.settings.show, chips = show.includes('cpu') || show.includes('memory'), mine = S.fans.filter((x) => (x.of === 'gpu' ? show.includes('gpu') : show.includes('cpu')));
-  if (!mine.length && !chips) return { el: null, update() {} };
-  const rows = new Map(), el = h('section', { class: 'panel fans' }, h('h2', { text: t('fans') }));
+  const rows = new Map(), more = new Map(), join = (id, what) => { if (!more.has(id)) more.set(id, []); more.get(id).push(what); };
+  const turning = () => { const e = fanPicture(), spin = e.animate({ transform: ['rotate(0)', 'rotate(360deg)'] }, { duration: 1600, iterations: Infinity }); spin.pause(); return [e, spin]; };
+  const blade = (id) => { const [e, spin] = turning(); join(id, { spin }); return e; }, text = (id) => { const value = h('span'); join(id, { value }); return value; };
+  const update = () => {
+    for (const x of S.fans) for (const r of [rows.get(x.id), ...(more.get(x.id) ?? [])]) {
+      if (!r) continue; const still = x.rpm != null ? x.rpm < 1 : !x.percent; if (r.value) put(r.value, still ? t('stopped') : x.rpm != null ? t('rpm', S.L.f.n(Math.round(x.rpm))) : `${x.percent}%`);
+      if (r.meter) r.meter.style.transform = `scaleX(${Math.min(1, x.percent != null ? x.percent / 100 : x.rpm / 2500)})`;
+      if (!r.spin) continue; if (still || !motion()) r.spin.pause(); else { r.spin.updatePlaybackRate(x.rpm != null ? Math.min(4, .4 + x.rpm / 700) : .4 + x.percent / 28); r.spin.play(); }
+    }
+  };
+  if (!mine.length && !chips) return { el: null, update, blade, text };
+  const el = h('section', { class: 'panel fans' }, h('h2', { text: t('fans') }));
   const row = h('div', { class: 'fan-row' });
   for (const x of mine) {
-    const blades = fanPicture();
-    const spin = blades.animate({ transform: ['rotate(0)', 'rotate(360deg)'] }, { duration: 1600, iterations: Infinity }); spin.pause();
-    const value = h('strong'), e = h('div', { class: 'fan' }, blades, h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name?.replace(/^Fan #/, t('fan') + ' ') || t('fan') })));
-    rows.set(x.id, { spin, value }); row.append(e);
+    const [blades, spin] = turning(), meter = h('i');
+    const value = h('strong'), e = h('div', { class: 'fan', 'data-hue': x.of === 'gpu' ? 'gpu' : 'cpu' }, h('div', { class: 'hoop' }, blades), h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name?.replace(/^Fan #/, t('fan') + ' ') || t('fan') }), h('div', { class: 'meter' }, meter)));
+    rows.set(x.id, { spin, value, meter }); row.append(e);
   }
   if (mine.length) el.append(row);
   const cpu = S.reader.last?.cpu || S.reader.last?.fans.length;
   if (chips && S.reader.available && !S.reader.enabled) el.append(sensorsOffer());
   else if (chips && S.reader.enabled && S.reader.last && !cpu) el.append(h('p', { class: 'quiet', text: t('sensorsEmpty') }));
   else if (!mine.length) el.append(h('p', { class: 'quiet', text: t(S.fanless ? 'noFan' : 'noFans') }));
-  return { el, update() {
-    for (const x of S.fans) {
-      const r = rows.get(x.id); if (!r) continue;
-      const still = x.rpm != null ? x.rpm < 1 : !x.percent; put(r.value, still ? t('stopped') : x.rpm != null ? t('rpm', S.L.f.n(Math.round(x.rpm))) : `${x.percent}%`);
-      if (still || !motion()) r.spin.pause(); else { r.spin.updatePlaybackRate(x.rpm != null ? Math.min(4, .4 + x.rpm / 700) : .4 + x.percent / 28); r.spin.play(); }
-    }
-  } };
+  return { el, update, blade, text };
 }
 function sensorsOffer() {
   const { t } = S.L, b = h('button', { class: 'plain outlined', text: t('sensorsOn'), onclick: () => switchSensors(true, b) });

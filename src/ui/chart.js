@@ -9,13 +9,13 @@ let ids = 0;
 export class Chart {
   #points = []; #slide = null; #hover = null; #box = { w: 0, h: 0 };
   /** series: [{ key, name, color }]; format writes a value; range fixes the scale or null; line is a limit to mark. */
-  constructor({ series, seconds, step, format, range = null, line = null, min = 1, label }) {
-    Object.assign(this, { series, seconds, step, format, range, line, min });
+  constructor({ series, seconds, step, format, range = null, line = null, min = 1, label, thin = false }) {
+    this.thin = thin; Object.assign(this, { series, seconds, step, format, range, line, min });
     const id = 'c' + ++ids, sharp = { 'shape-rendering': 'crispEdges' };
     this.rules = [0, 1, 2, 3, 4].map(() => s('line', { class: 'rule', x1: 0, x2: '100%', ...sharp })); this.top = s('line', { class: 'top', x1: 0, x2: '100%', ...sharp });
     this.shapes = series.map((x, i) => ({ area: s('path', { fill: `url(#${id}${i})` }), line: s('path', { class: 'line', style: `stroke:var(${x.color})` }) }));
     const shade = series.map((x, i) => s('linearGradient', { id: id + i, x1: 0, x2: 0, y1: 0, y2: 1 }, s('stop', { offset: 0, style: `stop-color:var(${x.color});stop-opacity:.32` }), s('stop', { offset: 1, style: `stop-color:var(${x.color});stop-opacity:.02` })));
-    this.moving = s('svg', { class: 'moving', 'aria-hidden': 'true' }, s('defs', {}, shade), this.shapes.map((x) => [x.area, x.line]));
+    this.moving = s('svg', { class: 'moving' + (thin ? ' thin' : ''), 'aria-hidden': 'true' }, s('defs', {}, shade), this.shapes.map((x) => [x.area, x.line]));
     this.axis = h('div', { class: 'axis' }); this.cross = h('i', { class: 'cross', hidden: true }); this.tip = h('div', { class: 'chart-tip', hidden: true }); this.wait = h('p', { class: 'wait', hidden: true });
     this.mark = h('span', { class: 'limit-tag', hidden: true });
     this.plot = h('div', { class: 'plot', role: 'img', 'aria-label': label, tabindex: 0 }, s('svg', { class: 'grid', 'aria-hidden': 'true' }, this.rules), this.moving, s('svg', { class: 'grid', 'aria-hidden': 'true' }, this.top), this.wait, this.cross, this.mark);
@@ -26,6 +26,8 @@ export class Chart {
     this.watch = new ResizeObserver(() => { const w = this.plot.clientWidth, t = this.plot.clientHeight; if (w && (w !== this.#box.w || t !== this.#box.h)) { this.#box = { w, h: t }; this.draw(); } });
     this.watch.observe(this.plot);
   }
+  /** With many lines, one stands out and only it is filled. */
+  strong(key) { this.series.forEach((x, i) => { const on = x.key === key; this.shapes[i].line.classList.toggle('strong', on); this.shapes[i].area.style.display = on || !this.thin ? '' : 'none'; if (on) this.moving.append(this.shapes[i].area, this.shapes[i].line); }); }
   destroy() { this.watch.disconnect(); this.#slide?.cancel(); }
   set(points, slide = false) { this.#points = points; this.draw(slide); }
   draw(slide = false) {

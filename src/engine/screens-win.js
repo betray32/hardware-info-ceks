@@ -12,8 +12,8 @@ export function refreshRates() {
       if (!(b.readUInt32LE(324) & 1)) continue;   // not part of the desktop
       const name = b.toString('utf16le', 4, 68).split('\0')[0], now = mode(name, 0xffffffff); if (!now) continue;
       let best = now.hz; for (let m = 0, x; (x = mode(name, m)); m++) if (x.w === now.w && x.h === now.h && x.hz > best) best = x.hz;
-      const mon = Buffer.alloc(840); mon.writeUInt32LE(840, 0); devices(name, 0, mon, 0);
-      out.push({ ...now, max: best, primary: !!(b.readUInt32LE(324) & 4) });
+      const mon = Buffer.alloc(840); mon.writeUInt32LE(840, 0); devices(name, 0, mon, 1);   // 1: with the address that names this very screen
+      out.push({ id: mon.toString('utf16le', 328, 584).split('\0')[0].toUpperCase(), ...now, max: best, primary: !!(b.readUInt32LE(324) & 4) });
     }
     return out;
   } catch { return []; }

@@ -1,7 +1,7 @@
 // Runs apart from the window, so a slow drive can never freeze it.
 import { rates } from './smart.js';
 import { speedTest } from './bench.js';
-import { busy, memory } from './load.js';
+import { busy, each, memory } from './load.js';
 
 const mac = process.platform === 'darwin';
 const sys = mac ? await import('./mac.js') : await import('./win.js');
@@ -11,6 +11,7 @@ const known = new Map();   // id -> { disk, last, temp, health, volumes, asleep,
 const due = { temp: 0, health: 0, list: 0, space: 0 };
 let extra = { heat: [], fans: [], fanless: false }, load = { cpu: null, memory: null };
 const extraHot = new Map();
+let watching = false;   // the performance page is open: it wants the processor and the graphics card every second
 let port = null, pace = 1000, timer = null, test = null;
 
 const late = (what, now) => { if (now < due[what]) return false; due[what] = now + EVERY[what] - 50; return true; };
@@ -61,7 +62,8 @@ function tick() {
   });
   if (late('space', now)) refreshSpace();
   if (temps) load = { cpu: safe(busy, null) ?? load.cpu, memory: safe(memory, null) };
-  port?.postMessage({ type: 'sample', at: now, pace, disks, ...extra, load: { ...load, gpu: extra.load ?? null } });
+  const live = watching && pace === 1000 ? { cores: safe(each, null), memory: safe(memory, null), gpus: safe(() => chips?.live() ?? [], []) } : null;
+  port?.postMessage({ type: 'sample', at: now, pace, disks, live, ...extra, load: { ...load, gpu: extra.load ?? null } });
   if (temps) readChips();
 }
 function beat() { clearTimeout(timer); const start = performance.now(); safe(tick); timer = setTimeout(beat, Math.max(100, pace - (performance.now() - start))); }
@@ -82,7 +84,8 @@ async function answer({ ask, id, data }) {
   if (ask === 'awake') { for (const s of known.values()) s.last = null; for (const k in due) due[k] = 0; return; }
   try {
     let value;
-    if (ask === 'hardware') { value = await (await import('./hardware.js')).hardware(); chips ??= mac ? await import('./sensors-mac.js') : await import('./sensors-win.js'); value.links = safe(() => chips.links(), []); }
+    if (ask === 'hardware') { value = await (await import('./hardware.js')).hardware(); chips ??= mac ? await import('./sensors-mac.js') : await import('./sensors-win.js'); value.links = safe(() => chips.links(), []); value.cards = safe(() => chips.facts(), []); }
+    if (ask === 'devices') value = mac ? null : (await import('./devices-win.js')).devices();
     if (ask === 'latest') value = await (await import('./latest.js')).latest(data);
     process.parentPort.postMessage({ reply: { id, value } });
   } catch { process.parentPort.postMessage({ reply: { id, error: true } }); }
@@ -93,6 +96,7 @@ process.parentPort.on('message', (e) => {
   port = e.ports[0];
   port.on('message', ({ data }) => {
     if (data.type === 'pace') { const next = data.slow ? 5000 : 1000; if (next !== pace) { pace = next; beat(); } }
+    if (data.type === 'watch') { if (data.on && !watching) safe(each, null); watching = data.on === true; }
     if (data.type === 'speed') runTest(data);
     if (data.type === 'stop') test?.abort();
   });

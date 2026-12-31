@@ -1,5 +1,6 @@
 // Everything the window may open outside the app. The window sends a name, never an address.
 import { shell } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { BOARDS, GPUS } from '../shared/analyze.js';
 
@@ -15,7 +16,16 @@ export function target(name, { hw, latest } = {}) {
     default: return null;
   }
 }
+/** The program each maker has for its cards, when it is installed here. */
+const PROGRAMS = { nvidia: [['NVIDIA App', 'NVIDIA Corporation/NVIDIA App/CEF/NVIDIA App.exe'], ['GeForce Experience', 'NVIDIA Corporation/NVIDIA GeForce Experience/NVIDIA GeForce Experience.exe']], amd: [['AMD Software', 'AMD/CNext/CNext/RadeonSoftware.exe']], intel: [['Intel Graphics Software', 'Intel/Intel Graphics Software/IntelGraphicsSoftware.exe'], ['Intel Driver & Support Assistant', 'Intel/Driver and Support Assistant/DSATray.exe']] };
+function program(vendor) {
+  if (!win || !Object.hasOwn(PROGRAMS, vendor ?? '')) return null;
+  for (const [name, file] of PROGRAMS[vendor]) for (const root of new Set([process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)']])) if (root) { const full = path.join(root, file); if (fs.existsSync(full)) return { name, file: full }; }
+  return null;
+}
+export const apps = () => Object.fromEntries(Object.keys(PROGRAMS).map((v) => [v, program(v)?.name ?? null]));
 export async function open(name, known) {
+  const [what, vendor] = name.split(':'), own = what === 'gpu-driver' ? program(vendor) : null; if (own && !(await shell.openPath(own.file))) return true;   // if it cannot start, the website
   // Opened as a document, because its program asks for permission and cannot be started directly.
   if (name === 'device-manager') return win && !(await shell.openPath(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'devmgmt.msc')));
   const url = target(name, known); if (!url) return false;

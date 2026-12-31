@@ -1,5 +1,6 @@
 // The Mac's own sensors: chip temperature from the HID sensor hub (Apple silicon) and fans from the SMC.
 import koffi from 'koffi';
+import { totalmem } from 'node:os';
 import { eachService, property } from './iokit.js';
 
 const CF = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
@@ -69,4 +70,11 @@ export function sensors() {
   }
   return out;
 }
-export const links = () => [];
+export const links = () => [], facts = () => [];
+/** The graphics part of the chip, as the system itself counts it. */
+export function live() {
+  const out = [];
+  try { eachService('IOAccelerator', (e) => { const p = property(e, 'PerformanceStatistics'); if (!p) return; const part = (k) => (p[k] == null ? null : Math.min(1, p[k] / 100));
+    out.push({ id: 'gpu' + out.length, name: '', load: part('Device Utilization %'), render: part('Renderer Utilization %'), tiler: part('Tiler Utilization %'), memory: p['In use system memory'] ? { used: p['In use system memory'], total: totalmem(), shared: true } : null }); }); } catch { /* not told */ }
+  return out;
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, Notification, powerMonitor, protocol, screen, utilityProcess } from 'electron';
+import { Tray, nativeImage, shell, app, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, Notification, powerMonitor, protocol, screen, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Settings } from './settings.js';
@@ -40,7 +40,7 @@ function startEngine() {
     if (engine === mine) { engine = null; if (win && !win.isDestroyed()) win.webContents.send('engine-exit'); }
   });
 }
-let asked = 0;
+let asked = 0, saved = null;
 /** Asks the engine for something slow, so this process never waits for it. */
 const ask = (what, data) => new Promise((done) => {
   if (!engine) return done(null);
@@ -63,6 +63,38 @@ function watchReader(r) {
   }
 }
 
+// ---------- next to the clock ----------
+let tray = null, quitting = false, lines = [];
+const reveal = () => { if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+const tell = (id, arg, show = true) => { if (show) reveal(); win?.webContents.send('do', { id, arg }); };
+function trayMenu() {
+  const { t } = words(), all = settings.all;
+  return Menu.buildFromTemplate([
+    ...lines.map((label) => ({ label, enabled: false })), ...(lines.length ? [{ type: 'separator' }] : []),
+    { label: t('trayOpen'), click: reveal }, { label: t('kg_pages'), submenu: ['temperature', 'hardware', 'performance', 'report'].map((v) => ({ label: t(v), click: () => tell('page', v) })) },
+    { label: t('k_analyze'), click: () => tell('analyze') }, { type: 'separator' },
+    { label: t('top'), type: 'checkbox', checked: all.top, click: () => tell('top', undefined, false) }, { label: t('k_small'), click: () => { reveal(); calls.small(); } }, { label: t('settings'), click: () => tell('settings') }, { type: 'separator' },
+    { label: t('trayQuit'), click: () => app.quit() },
+  ]);
+}
+/** Shows or removes the icon, as chosen in the settings. */
+function syncTray() {
+  if (!settings.all.tray) { tray?.destroy(); tray = null; return; }
+  if (tray) return;
+  try {
+    const picture = nativeImage.createFromPath(path.join(UI, 'assets', mac ? 'trayTemplate.png' : 'tray.png'));
+    tray = new Tray(picture); tray.setToolTip('CekTemp+');
+    const menu = () => tray?.popUpContextMenu(trayMenu());
+    tray.on('right-click', menu); tray.on('click', mac ? menu : reveal);
+  } catch (e) { tray = null; console.warn('No tray:', e.message); }
+}
+/** Closing the window keeps the app at work, unless the settings say otherwise. */
+function hide() {
+  if (win.isFullScreen()) { win.once('leave-full-screen', () => win?.hide()); win.setFullScreen(false); } else win.hide();
+  if (settings.all.trayTold || !Notification.isSupported()) return;
+  settings.save({ trayTold: true }); const { t } = words(), n = new Notification({ title: t('trayTitle'), body: t(mac ? 'trayBodyMac' : 'trayBody') }); n.on('click', reveal); n.show();
+}
+
 // ---------- window ----------
 function createWindow() {
   win = new BrowserWindow({
@@ -79,6 +111,8 @@ function createWindow() {
   for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => { fit(); wc.send('full', win.isFullScreen()); });
   wc.on('dom-ready', () => fit(true));
   win.once('ready-to-show', () => win.show());
+  win.on('close', (e) => { if (quitting || !tray) return; e.preventDefault(); hide(); });
+  win.on('session-end', () => { quitting = true; });
   win.on('closed', () => { win = null; leaving = stopEngine(); reader.stop(); });
   win.loadURL(HOME);
 }
@@ -103,9 +137,11 @@ async function serve(request) {
 
 // ---------- what the window can ask for ----------
 const calls = {
-  start: () => ({ full: win?.isFullScreen() ?? false,  settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), reader: { available: reader.available, enabled: reader.enabled } }),
-  save: (patch) => { const { hw: _, ...rest } = patch ?? {}; const all = settings.save(rest); if ('top' in rest) win?.setAlwaysOnTop(all.top); return all; },
+  start: () => ({ full: win?.isFullScreen() ?? false,  settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), apps: links.apps(), reader: { available: reader.available, enabled: reader.enabled } }),
+  save: (patch) => { const { hw: _, ...rest } = patch ?? {}; const all = settings.save(rest); if ('top' in rest) win?.setAlwaysOnTop(all.top); if ('tray' in rest) syncTray(); return all; },
+  status: (list) => { lines = (Array.isArray(list) ? list : []).slice(0, 8).map((x) => String(x).slice(0, 80)); tray?.setToolTip(['CekTemp+', ...lines.slice(0, 3)].join('\n').slice(0, 120)); },
   hardware: async () => { const found = await ask('hardware'); if (found) { hw = found; settings.save({ hw }); } return found; },
+  devices: async () => { const list = await ask('devices'); if (list && hw) hw = { ...hw, devices: list }; return list; },
   latest: async () => { const known = hw ?? settings.all.hw; if (!known) return null; latest = await ask('latest', known); return latest; },
   open: (name) => links.open(String(name), { hw: hw ?? settings.all.hw, latest }),
   reader: () => (reader.last && Date.now() - reader.last.at < 8000 ? reader.last : null),
@@ -119,18 +155,21 @@ const calls = {
     win.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
   },
   full: (on) => win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen()),
+  /** Only the report that was just saved can be opened: the window never says a path. */
+  'open-saved': async (what) => { if (!saved || !fs.existsSync(saved)) return false; if (what === 'folder') { shell.showItemInFolder(saved); return true; } return !(await shell.openPath(saved)); },
   pdf: async (name) => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return false;
     win.webContents.setZoomFactor(1);   // paper has a size of its own
-    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); return true; } finally { fit(true); }
+    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); saved = filePath; return { name: path.basename(filePath), folder: path.basename(path.dirname(filePath)) }; } finally { fit(true); }
   },
 };
 for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) => { if (e.senderFrame?.url !== HOME) throw new Error('denied'); return fn(arg); });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else if (app.isReady()) createWindow(); });
+  app.on('second-instance', () => { if (app.isReady()) reveal(); }); app.on('activate', () => { if (app.isReady()) reveal(); });
+  app.on('before-quit', () => { quitting = true; });
   app.on('window-all-closed', () => leaving.then(() => app.quit()));
   let ready = false; app.on('will-quit', (e) => { if (ready) return; e.preventDefault(); leaving.then(() => { ready = true; app.quit(); }); });
   app.whenReady().then(() => {
@@ -138,7 +177,7 @@ else {
     nativeTheme.themeSource = 'dark';
     Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { label: words().t('viewMenu'), submenu: [{ role: 'togglefullscreen' }] }, { role: 'windowMenu' }]) : null);
     protocol.handle('cektemp', serve);
-    createWindow(); reader.start();
+    syncTray(); createWindow(); reader.start();
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, () => win?.webContents.send('screens', screens()));
     powerMonitor.on('resume', () => engine?.postMessage({ ask: 'awake' }));
   });

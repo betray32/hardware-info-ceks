@@ -3,9 +3,9 @@
 export const GROUPS = ['see', 'pages', 'move', 'do', 'window'];
 export const KEYS = [
   ...['disks', 'cpu', 'memory', 'gpu'].map((s, i) => ({ id: 'section', arg: s, cap: String(i + 1), group: 'see' })),
-  { id: 'all', cap: '0', group: 'see' },
+  { id: 'all', cap: '0', group: 'see' }, { id: 'mode', cap: 'X', group: 'see' },
   ...['disks', 'cpu', 'memory', 'gpu'].map((s, i) => ({ id: 'only', arg: s, cap: String(i + 1), shift: true, group: 'see' })),
-  ...['temperature', 'performance', 'hardware', 'report'].map((v, i) => ({ id: 'page', arg: v, cap: String(i + 1), alt: true, group: 'pages' })),
+  ...['temperature', 'hardware', 'performance', 'report'].map((v, i) => ({ id: 'page', arg: v, cap: String(i + 1), alt: true, group: 'pages' })),
   { id: 'before', cap: 'Q', group: 'pages' }, { id: 'after', cap: 'E', group: 'pages' },
   { id: 'move', arg: [0, -1], cap: 'W', group: 'move', repeat: true }, { id: 'move', arg: [-1, 0], cap: 'A', group: 'move', repeat: true }, { id: 'move', arg: [0, 1], cap: 'S', group: 'move', repeat: true }, { id: 'move', arg: [1, 0], cap: 'D', group: 'move', repeat: true },
   { id: 'analyze', cap: 'R', group: 'do' }, { id: 'speed', cap: 'P', group: 'do' }, { id: 'versions', cap: 'V', group: 'do' },

@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { SECTIONS } from '../shared/sections.js';
+import { HW_MODES, SECTIONS, TEMP_MODES } from '../shared/sections.js';
 
-const VIEWS = ['temperature', 'performance', 'hardware', 'report'];
+const VIEWS = ['temperature', 'hardware', 'performance', 'report'];
 const RULES = {   // name: [default, is this value acceptable?]
   lang: ['auto', (v) => ['auto', 'en', 'es'].includes(v)], units: ['c', (v) => ['c', 'f'].includes(v)], start: ['temperature', (v) => VIEWS.includes(v)],
   asked: [false, (v) => typeof v === 'boolean'],   // whether the question of the first run was already shown
+  tray: [true, (v) => typeof v === 'boolean'], trayTold: [false, (v) => typeof v === 'boolean'],   // closing leaves it next to the clock, and says so once
+  tempMode: ['dials', (v) => TEMP_MODES.includes(v)], hwMode: ['circuit', (v) => HW_MODES.includes(v)], span: [120, (v) => [60, 120, 600].includes(v)],
+  scores: [{}, (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((s) => s && Number.isFinite(s.at) && Array.isArray(s.values) && s.values.every(Number.isFinite))],
   notices: [true, (v) => typeof v === 'boolean'], told: [{}, (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(Number.isFinite)],   // what the notices already said, and when
   alerts: [true, (v) => typeof v === 'boolean'], splash: [true, (v) => typeof v === 'boolean'], motion: [true, (v) => typeof v === 'boolean'],
   top: [false, (v) => typeof v === 'boolean'], show: [SECTIONS, (v) => Array.isArray(v) && v.length > 0 && new Set(v).size === v.length && v.every((s) => SECTIONS.includes(s))],
