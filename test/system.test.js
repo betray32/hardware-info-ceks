@@ -33,6 +33,6 @@ test('the speed test cleans up, also after being stopped or cut short', { skip: 
   const { speedTest } = await import('../src/engine/bench.js'), left = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('cektemp-speed-test-'));
   const old = fs.mkdtempSync(path.join(os.tmpdir(), 'cektemp-speed-test-')); fs.writeFileSync(path.join(old, 'data.tmp'), 'x');
   const root = process.platform === 'win32' ? path.parse(os.tmpdir()).root : '/System/Volumes/Data', size = 16 * 2 ** 20;
-  const r = await speedTest(root, { size, seconds: .5 }); assert.ok(r.read > 0 && r.write > 0 && r.random > 0); assert.deepEqual(left(), []);
+  for (const spins of [false, true]) { const r = await speedTest(root, { size, seconds: .5, spins }); assert.ok(r.read > 0 && r.write > 0 && r.random > 0); } assert.deepEqual(left(), []);
   const stop = new AbortController(); await assert.rejects(speedTest(root, { size, seconds: .5, signal: stop.signal, onProgress: () => stop.abort() }), /stopped/); assert.deepEqual(left(), []);
 });

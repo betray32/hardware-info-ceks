@@ -20,8 +20,3 @@ test('a look at a real folder counts every file once, however deep, and can be s
     const stop = new AbortController(), going = measure(root, { signal: stop.signal }); stop.abort(); await assert.rejects(going, /stopped/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
-test('the speed test gives results on both kinds of drive and leaves nothing behind', async () => {
-  const { speedTest } = await import('../src/engine/bench.js'), root = process.platform === 'win32' ? path.parse(os.tmpdir()).root : '/System/Volumes/Data', left = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('cektemp-speed-test-')).length, before = left();
-  for (const spins of [true, false]) { const r = await speedTest(root, { size: 32 * 2 ** 20, seconds: .4, spins }); assert.ok(r.read > 0 && r.write > 0 && r.random > 0); }
-  assert.ok(left() <= before);
-});
