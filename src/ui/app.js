@@ -30,7 +30,11 @@ export const partName = (x) => (x.kind === 'cpu' ? chipName(x) : x.name || (x.ki
 export async function pin(on) { await save({ top: on }); pinned(); toast(S.L.t(S.settings.top ? 'pinOn' : 'pinOff')); }
 function pinned() { const b = $('pin'), { t } = S.L; b.setAttribute('aria-pressed', String(S.settings.top)); b.title = `${t('top')} (T)`; b.setAttribute('aria-label', t('top')); }
 
-export async function save(patch) { S.settings = { ...S.settings, ...patch }; S.settings = await host.call('save', patch); S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion()); }
+let saves = 0;
+export async function save(patch) {
+  const mine = ++saves; S.settings = { ...S.settings, ...patch }; const all = await host.call('save', patch); if (mine === saves) S.settings = all;   // an older answer never undoes a newer choice
+  S.L = language(resolve(S.settings.lang, S.system), S.settings.units === 'f'); document.documentElement.classList.toggle('still', !motion());
+}
 let toastTimer;
 export function toast(text) { const e = $('toast'); e.hidePopover(); e.showPopover();   // over the settings too
   put(e, text); e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 4000); }

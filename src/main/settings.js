@@ -18,8 +18,10 @@ export class Settings {
   #take(patch) { for (const k of Object.keys(RULES)) if (patch && k in patch && RULES[k][1](patch[k])) this.all[k] = patch[k]; }
   save(patch) {
     this.#take(patch);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const next = this.file + '.new'; fs.writeFileSync(next, JSON.stringify(this.all)); fs.renameSync(next, this.file);   // never left half written
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const next = this.file + '.new'; fs.writeFileSync(next, JSON.stringify(this.all)); fs.renameSync(next, this.file);   // never left half written
+    } catch (e) { console.warn('Settings not saved:', e.code); }   // a full or locked drive: they still hold until the app closes
     return this.all;
   }
 }

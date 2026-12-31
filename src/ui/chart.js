@@ -2,7 +2,8 @@
 // while the grid stays still.
 import { h, s, put } from './dom.js';
 
-const nice = (max) => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 2.5, 5, 10].map((n) => n * p).find((n) => n >= max) ?? max; };
+/** A round top whose quarters are round too, so the labels of the axis are exact. */
+const nice = (max) => { const p = 10 ** Math.floor(Math.log10(max)); return [1, 2, 4, 6, 8, 10].map((n) => n * p).find((n) => n >= max) ?? max; };
 let ids = 0;
 
 export class Chart {

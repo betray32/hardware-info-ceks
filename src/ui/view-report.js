@@ -51,7 +51,7 @@ export function reportView() {
     wheel.addEventListener('pointerleave', () => { for (const li of list.children) li.classList.remove('dim'); });
     el.classList.toggle('enter', fresh && motion());
     el.replaceChildren(
-      h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? null : icon('good'))),
+      h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? h('span', { text: t('foundN', found.length) }) : icon('good'))),
         h('h1', { text: head, tabindex: -1 }), h('p', { class: 'quiet', text: t('reportSub', f.when(S.report.at)) }),
         h('ul', { class: 'legend' }, ['bad', 'watch', 'tip', 'good', 'unknown'].filter((l) => Object.values(parts).includes(l)).map((l) => h('li', { class: 'state ' + l }, icon(l), t('lv_' + l)))),
         h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined', text: t('save'), onclick: async () => { await host.call('pdf', `CekTemp+ ${new Date().toLocaleDateString('sv-SE')}`).catch(() => null).then((ok) => { if (ok !== false) toast(t(ok ? 'saved' : 'saveFail')); }); } })), lookOnline()),

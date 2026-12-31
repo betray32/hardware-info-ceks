@@ -10,6 +10,7 @@ import { parseMacUpdates, parseNvidia } from '../src/engine/latest.js';
 import { parseAta, parseNvme, rates } from '../src/engine/smart.js';
 import { Settings } from '../src/main/settings.js';
 import { LANGS, language } from '../src/ui/i18n.js';
+import { match } from '../src/ui/keys.js';
 
 const disk = (o = {}) => ({ id: 'd', name: 'Disk', kind: 'ssd', bus: 'NVMe', volumes: [], health: null, temp: 40, limit: 80, ...o });
 const ids = (r) => r.found.map((x) => x.id);
@@ -78,10 +79,18 @@ test('settings survive a damaged file and refuse nonsense', () => {
   } finally { fs.rmSync(dir, { recursive: true }); }
 });
 test('shortcuts', async () => {
-  const { KEYS, match, written } = await import('../src/ui/keys.js'), key = (key, code, o = {}) => match({ key, code, ...o });
+  const { KEYS, written } = await import('../src/ui/keys.js'), key = (key, code, o = {}) => match({ key, code, ...o });
   assert.deepEqual([key('1', 'Digit1').arg, key('¡', 'Digit1', { altKey: true }).arg, key('!', 'Digit1', { shiftKey: true }).id, key('4', 'Numpad4').arg], ['disks', 'temperature', 'only', 'gpu']);
   assert.equal(key('W', 'KeyW').id, 'move', 'with caps lock on'); assert.equal(key('ц', 'KeyW').id, 'move', 'on another alphabet'); assert.equal(key('F1', 'F1').id, 'map');
   for (const e of [['r', 'KeyR', { ctrlKey: true }], ['r', 'KeyR', { metaKey: true }], ['®', 'KeyR', { altKey: true }], ['F4', 'F4', { altKey: true }], ['9', 'Digit9'], ['Enter', 'Enter']]) assert.equal(key(...e), null, e[0]);
   assert.equal(new Set(KEYS.map((k) => written(k, false))).size, KEYS.length, 'no key does two things');
   for (const code of ['en', 'es']) for (const k of KEYS) assert.ok(('k_' + k.id) in LANGS[code] && ('kg_' + k.group) in LANGS[code], k.id);
+});
+test('settings hold when the drive refuses to save them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cektemp-')), file = path.join(dir, 'settings.json'), warn = console.warn; console.warn = () => {};
+  try { const s = new Settings(file); fs.mkdirSync(path.join(file, 'x'), { recursive: true }); assert.equal(s.save({ units: 'f' }).units, 'f'); } finally { console.warn = warn; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('the number pad without Num Lock is not a shortcut', () => {
+  const press = (key) => match({ code: 'Numpad1', key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false });
+  assert.equal(press('End'), null); assert.equal(press('1').id, 'section');
 });

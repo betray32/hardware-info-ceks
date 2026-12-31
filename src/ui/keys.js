@@ -16,7 +16,8 @@ export const KEYS = [
 
 /** The name of the key that was pressed, as it is written on the keyboard. */
 export function cap(e) {
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code ?? ''); if (digit) return digit[1];   // Option and a number writes a symbol on a Mac
+  const digit = /^(Digit|Numpad)(\d)$/.exec(e.code ?? '');   // Option and a number writes a symbol on a Mac
+  if (digit) return digit[1] === 'Digit' || /^\d$/.test(e.key ?? '') ? digit[2] : null;   // without Num Lock the pad is arrows, Home and End
   if (/^F\d+$/.test(e.key ?? '')) return e.key;
   if (/^[a-z]$/i.test(e.key ?? '')) return e.key.toUpperCase();
   return /^Key([A-Z])$/.exec(e.code ?? '')?.[1] ?? null;   // other alphabets, and Option with a letter
