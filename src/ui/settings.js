@@ -5,6 +5,8 @@ import { GROUPS, KEYS, cap, written } from './keys.js';
 
 const PAGES = ['look', 'watch', 'keys', 'info'], PICS = { look: 'look', watch: 'temperature', keys: 'keys', info: 'tip' };
 const ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+/** Shortcuts that go together take one line of the list. */
+const RANGES = { section: 'k_sectionAny', only: 'k_onlyAny', page: 'k_pageAny', move: 'k_moveAny' };
 let page = 'look';
 
 export function settingsDialog(again = false, to = null) {
@@ -46,8 +48,8 @@ function keyMap() {
   const use = (k) => { document.getElementById('dialog').close(); press(k); };
   const plain = (c) => h('span', { class: 'key wide mod', text: c });
   const board = h('div', { class: 'keyboard', onpointerleave: () => tell(null) },
-    h('div', {}, plain('Esc'), key('F1')), ...ROWS.map((r, i) => h('div', { style: `--in:${i}` }, i === 3 ? plain(mod.shift) : null, [...r].map((c) => key(c)))), h('div', {}, plain(mod.alt)));
-  const lists = h('div', { class: 'key-lists' }, GROUPS.map((g) => h('section', { 'data-group': g }, h('h3', {}, h('i'), t('kg_' + g)), h('ul', {}, KEYS.filter((k) => k.group === g && !k.again && !(k.id === 'only' && k.cap !== '1') && !(k.id === 'move' && k.cap !== 'W')).map((k) => h('li', {}, h('kbd', { text: k.id === 'move' ? 'W A S D' : k.id === 'only' ? `${mod.shift}${S.mac ? '' : '+'}1–4` : written(k, S.mac) }), h('span', { text: k.id === 'only' ? t('k_onlyAny') : k.id === 'move' ? t('k_moveAny') : name(k) })))))));
+    ...ROWS.map((r, i) => h('div', { style: `--in:${i}` }, i === 0 ? key('F1') : i === 3 ? [plain(mod.alt), plain(mod.shift)] : null, [...r].map((c) => key(c)))));
+  const lists = h('div', { class: 'key-lists' }, GROUPS.map((g) => h('section', { 'data-group': g }, h('h3', {}, h('i'), t('kg_' + g)), h('ul', {}, KEYS.filter((k) => k.group === g && !k.again && (!RANGES[k.id] || k.cap === '1' || k.cap === 'W')).map((k) => h('li', {}, h('kbd', { text: k.id === 'move' ? 'W A S D' : RANGES[k.id] ? `${written(k, S.mac)}–4` : written(k, S.mac) }), h('span', { text: RANGES[k.id] ? t(RANGES[k.id]) : name(k) })))))));
   hint(); keyMap.press = (c) => { const b = caps.get(c); if (!b) return false; tell(c); if (motion()) b.animate({ transform: ['translateY(3px) scale(.96)', 'none'] }, { duration: 220, easing: 'cubic-bezier(.3,1.6,.5,1)' }); return true; };
   return [board, say, lists];
 }

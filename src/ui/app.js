@@ -40,7 +40,7 @@ export const spinner = (size = 20) => { const e = h('span', { class: 'spinner', 
 function bar() {
   const { t } = S.L;
   $('tabs').replaceChildren(...Object.keys(VIEWS).map((v) => h('button', { role: 'tab', id: 'tab-' + v, 'aria-controls': 'view', 'aria-selected': String(v === S.view), tabindex: v === S.view ? 0 : -1, title: `${t(v)} (${written(KEYS.find((k) => k.id === 'page' && k.arg === v), S.mac)})`, onclick: () => go(v) }, icon(v), h('span', { text: t(v) }), hintFor('page', v))));
-  $('pin').replaceChildren(icon('pin')); pinned(); $('gear').replaceChildren(icon('gear')); $('gear').title = `${t('settings')} (G)`; $('gear').setAttribute('aria-label', t('settings'));
+  $('pin').replaceChildren(icon('pin'), hintFor('top')); pinned(); $('gear').replaceChildren(icon('gear'), hintFor('settings')); $('gear').title = `${t('settings')} (G)`; $('gear').setAttribute('aria-label', t('settings'));
   document.documentElement.lang = S.L.code; badge();
 }
 /** How many things to improve, next to the report's name. */

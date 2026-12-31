@@ -18,7 +18,7 @@ export function temperatureView() {
   const now = () => all().find((x) => x.id === S.selected) ?? all()[0], title = partName;
   /** What its chart draws: degrees, or how much is in use when it has no thermometer. */
   const usage = (x) => x.temp == null && x.load != null, past = (x) => S.history.get((usage(x) ? 'u' : 't') + x.id) ?? [], share = (v) => `${Math.round(v)}%`;
-  const place = (x) => (x.volumes ? x.volumes.map((v) => [v.name, v.label].filter(Boolean).join(' ')).join(', ') || t(x.kind) : t({ gpu: 'graphics', cpu: 'processor', memory: 'memory' }[x.kind]));
+  const place = (x) => (x.volumes ? x.volumes.map((v) => [v.name, v.label].filter(Boolean).join(' ')).join(', ') || t(x.kind) : t('s_' + x.section));
 
   let hero = null, chart = null, mode = false;
   const stage = h('div', { class: 'stage' }), name = h('h1'), use = h('p', { class: 'limit', hidden: true }), where = h('p', { class: 'where' }), limit = h('p', { class: 'limit' }), extremes = h('dl', { class: 'extremes' });
