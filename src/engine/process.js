@@ -24,7 +24,7 @@ function refreshList() {
   for (const disk of seen) {
     const was = known.get(disk.id);
     if (was && was.disk.name === disk.name && was.disk.size === disk.size) continue;
-    known.set(disk.id, { disk, last: null, temp: null, health: null, volumes: [], asleep: false, hot: 0, alerted: false }); fresh = true;
+    known.set(disk.id, { disk, last: null, temp: null, health: null, volumes: [], asleep: false, missed: 0, hot: 0, alerted: false }); fresh = true;
   }
   if (fresh) due.temp = due.health = due.space = 0;
 }
@@ -56,8 +56,8 @@ function tick() {
     const c = all ? all.get(s.disk.id) : safe(() => sys.counters(s.disk), null);
     const perf = c && s.last ? rates(s.last, c) : null;
     if (c) { s.asleep = c.asleep; s.last = c; }
-    if (temps) { s.temp = s.asleep ? null : safe(() => sys.temperature(s.disk), null); watchHeat(s); }
-    if (healths) { const h = safe(() => sys.health(s.disk), null); if (h !== undefined) s.health = h; }
+    if (temps) { const v = s.asleep ? null : safe(() => sys.temperature(s.disk), null); s.missed = v == null ? s.missed + 1 : 0; if (v != null || s.asleep || s.missed > 3) { s.temp = v; watchHeat(s); } }   // one reading that fails says nothing
+    if (healths) { const h = safe(() => sys.health(s.disk), null); if (h != null) s.health = h; }
     return { ...s.disk, temp: s.temp, asleep: s.asleep, health: s.health, volumes: s.volumes, perf };
   });
   if (late('space', now)) refreshSpace();

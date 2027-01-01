@@ -32,7 +32,10 @@ export function allCounters() {
   });
   return out;
 }
-export function health(disk) { let out = null; drivers((e, id) => { if (id === disk.id) out = parseNvme(nvmeHealth(e)); }); return out; }
+const moment = new Int32Array(new SharedArrayBuffer(4));
+/** macOS lets one program at a time read the health log, so when another one is at it this tries again. */
+function log(e) { let data = nvmeHealth(e); for (let i = 0; data === null && i < 8; i++) { Atomics.wait(moment, 0, 0, 2 + i); data = nvmeHealth(e); } return data ?? null; }
+export function health(disk) { let out = null; drivers((e, id) => { if (id === disk.id) out = parseNvme(log(e)); }); return out; }
 export const temperature = (disk) => health(disk)?.temp ?? null;
 
 export async function volumes() {

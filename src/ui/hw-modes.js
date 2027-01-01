@@ -112,7 +112,7 @@ export function pie({ all, ids, node, items }) {
   const { t } = S.L, n = ids.length, ring = s('svg', { viewBox: '0 0 400 400', class: 'hw-ring', 'aria-hidden': 'true' }), arcs = new Map(), inner = s('g'), buttons = [];
   ids.forEach((id, i) => {
     const a = -Math.PI / 2 + i / n * 2 * Math.PI + .02, b = -Math.PI / 2 + (i + 1) / n * 2 * Math.PI - .02, m = (a + b) / 2, p = s('path', { d: slice(142, 194, a, b), class: 'arc-of', 'data-hue': all[id].hue, onclick: () => items.get(id).click() }); p.style.setProperty('--dx', `${Math.cos(m) * 6}px`); p.style.setProperty('--dy', `${Math.sin(m) * 6}px`); arcs.set(id, p); ring.append(p);
-    buttons.push(Object.assign(node(id, 'on-ring', icon(id), h('span', { text: t(id) })), { style: `left:${50 + Math.cos(m) * 42}%;top:${50 + Math.sin(m) * 42}%`, title: t(id) }));
+    buttons.push(Object.assign(node(id, 'on-ring', icon(id), h('span', { text: t(id === 'storage' ? 's_disks' : id) })), { style: `left:${50 + Math.cos(m) * 42}%;top:${50 + Math.sin(m) * 42}%`, title: t(id) }));
   });
   ring.append(inner); const big = h('strong'), small = h('span'), what = h('b'), list = h('ul', { class: 'pie-keys' }), el = h('div', { class: 'hw-pie' }, radios('hw-wheel', ring, buttons, h('div', { class: 'hw-core' }, what, big, small)), list);
   let key = ''; const draw = (fresh) => {

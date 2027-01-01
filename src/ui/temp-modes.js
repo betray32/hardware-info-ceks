@@ -120,7 +120,7 @@ export function heat(c) {
   const tip = h('p', { class: 'quiet heat-tip', role: 'status', text: t('heatHint') }), info = chosen(c, true);
   const grid = h('div', { class: 'heat-rows', style: `--n:${c.all().length}`, role: 'radiogroup', 'aria-label': t('temperature') });
   for (const x of c.all()) {
-    const value = h('strong'), name = h('b'), cells = h('div', { class: 'heat-cells' }, Array.from({ length: COLS }, (_, i) => h('i', { 'data-i': i }))), b = h('button', { class: 'heat-row', role: 'radio', 'data-hue': x.section, onclick: () => c.pick(x.id) }, icon(x.kind), h('span', { class: 'who' }, name, h('span', { text: c.title(x) })), cells, value);
+    const value = h('strong'), name = h('b'), cells = h('div', { class: 'heat-cells' }, Array.from({ length: COLS }, (_, i) => h('i', { 'data-i': i }))), b = h('button', { class: 'heat-row', role: 'radio', 'data-hue': x.section, onclick: () => c.pick(x.id) }, icon(x.kind), h('span', { class: 'who' }, name, h('span', { text: c.title(x), title: c.title(x) })), cells, value);
     cells.addEventListener('pointerover', (e) => { const i = e.target.dataset?.i, v = i != null && rows.get(x.id).data[i]; if (v != null && v !== false) put(tip, `${c.short(x)}: ${x.temp == null ? `${Math.round(v)}%` : f.temp(v)}, ${t('ago', (COLS - 1 - i) * every)}`); });
     items.set(x.id, b); rows.set(x.id, { value, name, cells, data: [] }); grid.append(b);
   }

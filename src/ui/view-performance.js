@@ -132,7 +132,7 @@ function cpuPage(x) {
 
 // ---------- memory ----------
 function memoryPage(x) {
-  const { t, f } = S.L, m = S.hw?.memory, total = m?.total ?? 0, used = () => S.live?.memory ?? S.load.memory ?? 0, load = now('', t('inUse'), '--h-memory'), free = now('', t('freeNow'), '--line'), past = () => history('memory', S.heat.find((y) => y.kind === 'memory')?.id ?? 'memory');
+  const { t, f } = S.L, m = S.hw?.memory, total = m?.total ?? 0, used = () => S.live?.memory ?? S.load.memory ?? 0, load = now('', t('inUse'), '--h-memory'), free = now('', t('freeNow'), '--free'), past = () => history('memory', S.heat.find((y) => y.kind === 'memory')?.id ?? 'memory');
   const chart = flow({ series: [{ key: 'v', name: t('inUse'), color: '--h-memory' }], past, range: () => [0, 100], format: share, label: `${t('inUse')}, ${t('memory')}`, heads: [load.el, free.el], table: () => ({ title: t('memory'), head: [t('time'), t('inUse')], rows: past().map((p) => [f.clock(p.at), share(p.v)]) }) }), ring = donut('memory', t('inUse')), m0 = m?.modules[0];
   const speed = (v) => f.speed(v), test = bench({ key: 'memory', title: t('memoryTest'), about: t('memoryTestAbout'), async run({ go, say, best }) { say(t('copying'), '', .4); const v = await go({ kind: 'copies', ms: 3000 }); say(null, speed(v), 1); return [v, Math.max(v, best?.[1] ?? 0)]; }, view: ([v, best]) => [h('div', { class: 'score' }, h('strong', { text: speed(v) }), h('span', { text: t('copySpeed') })), bar(t('versusBest'), `${Math.round(v / best * 100)}%`, v / best, '--h-memory')] });
   const rows = figures([[t('total'), () => (total ? f.memory(total) : null)], [t('runsAt'), () => (m0?.speed ? `${f.n(m0.speed)} MHz` : null)], [t('slots'), () => (m && !m.fixed && m.slots ? t('slotsUsed', m.modules.length, m.slots) : null)], [t('kindLabel'), () => m0?.type || null]]);
@@ -193,5 +193,5 @@ function drivePage(id) {
   }
   speed();
   const fills = spacePanel(get);
-  return { el: [h('div', { class: 'stack' }, chart.el, rows.el), h('div', { class: 'pair' }, test, facts), fills.el], update, speed, space: fills.draw, destroy: () => chart.destroy() };
+  return { el: [h('header', { class: 'page-head' }, h('h1', { text: d0.name }), band(d0) ? h('span', { class: 'tag' + (d0.bus === 'NVMe' && !d0.external ? ' m2' : ''), text: band(d0) }) : null, h('span', { class: 'tag', text: f.size(d0.size) })), h('div', { class: 'stack' }, chart.el, rows.el), h('div', { class: 'pair' }, test, facts), fills.el], update, speed, space: fills.draw, destroy: () => chart.destroy() };
 }

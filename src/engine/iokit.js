@@ -76,12 +76,12 @@ const Release = koffi.proto('uint32 CekRelease(void *self)');
 const ReadSmart = koffi.proto('int CekReadSmart(void *self, _Out_ uint8 *data)');
 const method = (self, slot, proto) => koffi.decode(koffi.decode(koffi.decode(self, 'void *'), slot * 8, 'void *'), proto);
 
-/** The 512-byte NVMe health log of the controller the entry hangs from, or null. */
+/** The 512-byte NVMe health log of the controller the entry hangs from. Null when it did not answer, undefined when it has none. */
 export function nvmeHealth(entry) {
   let node = entry, own = false;
   const up = () => { const p = [0]; const bad = io.parent(node, 'IOService', p); if (own) io.release(node); node = bad ? 0 : p[0]; own = true; };
   while (node && property(node, 'NVMe SMART Capable') !== true) up();
-  if (!node) return null;
+  if (!node) return undefined;
   const plug = [null], score = [0];
   try {
     if (io.plugin(node, uuid(SMART_CLIENT), uuid(PLUGIN), plug, score) || !plug[0]) return null;
