@@ -165,8 +165,9 @@ const calls = {
   pdf: async (name) => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return false;
+    const own = /\.pdf$/i.test(filePath), file = own ? filePath : `${filePath}.pdf`;
     win.webContents.setZoomFactor(1);   // paper has a size of its own
-    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .65, left: .5, right: .5 }, displayHeaderFooter: true, headerTemplate: '<i></i>', footerTemplate: FOOT })); saved = filePath; return { name: path.basename(filePath), folder: path.basename(path.dirname(filePath)) }; } finally { fit(true); }
+    try { await fs.promises.writeFile(file, await win.webContents.printToPDF({ printBackground: true, generateTaggedPDF: true, generateDocumentOutline: true, pageSize: 'A4', margins: { top: .5, bottom: .65, left: .5, right: .5 }, displayHeaderFooter: true, headerTemplate: '<i></i>', footerTemplate: FOOT }), { flag: own ? 'w' : 'wx' }); saved = file; return { name: path.basename(file), folder: path.basename(path.dirname(file)) }; } finally { fit(true); }
   },
 };
 for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) => { if (e.senderFrame?.url !== HOME) throw new Error('denied'); return fn(arg); });

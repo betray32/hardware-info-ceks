@@ -9,7 +9,7 @@ const point = (r, a) => `${(150 + r * Math.cos(a)).toFixed(2)} ${(150 + r * Math
 const wedge = (i, n, r0, r1) => { const gap = .045, a = -Math.PI / 2 + (i / n) * 2 * Math.PI + gap / 2, b = -Math.PI / 2 + ((i + 1) / n) * 2 * Math.PI - gap / 2; return `M${point(r1, a)}A${r1} ${r1} 0 0 1 ${point(r1, b)}L${point(r0, b)}A${r0} ${r0} 0 0 0 ${point(r0, a)}Z`; };
 const middle = (i, n, r) => { const a = -Math.PI / 2 + ((i + .5) / n) * 2 * Math.PI; return [150 + r * Math.cos(a), 150 + r * Math.sin(a)]; };
 const pause = (ms) => new Promise((r) => setTimeout(r, motion() ? ms : 0));
-let running = false;
+let running = false, keeping = false;
 
 /** Goes over what is known now. The app does it by itself when it opens; the button reads everything again. */
 export const findings = () => analyze({ disks: S.disks, heat: S.heat.map((x) => ({ ...x, name: chipName(x) })), hw: S.hw, latest: S.latest, speeds: S.settings.speeds, systemRoot: S.mac ? '/System/Volumes/Data' : 'C:\\' });
@@ -48,20 +48,23 @@ export function reportView() {
   function show(fresh) {
     const { found, parts: states, care } = S.report.result, bad = found.filter((x) => x.level === 'bad').length, watch = found.filter((x) => x.level === 'watch').length;
     seen(found);
-    const head = bad ? t('headBad', bad) : watch ? t('headWatch', watch) : found.length ? t('headTip') : t('headGood');
+    const head = bad ? t('headBad', bad) : watch ? t('headWatch', watch) : found.length ? t('headTip') : Object.values(states).every((x) => x === 'unknown') ? t('headNone') : t('headGood');
     const wheel = ring(states), list = h('ol', { class: 'findings' }, found.map(card));
     wheel.addEventListener('pointerover', (e) => { const p = e.target.closest('[data-part]')?.dataset.part, any = found.some((x) => x.part === p); for (const li of list.children) li.classList.toggle('dim', any && li.dataset.part !== p); });
     wheel.addEventListener('pointerleave', () => { for (const li of list.children) li.classList.remove('dim'); });
     el.classList.toggle('enter', fresh && motion());
     el.replaceChildren(
-      h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? h('span', { text: t('foundN', found.length) }) : icon('good'))),
+      h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? h('span', { text: t('foundN', found.length) }) : icon(Object.values(states).every((x) => x === 'unknown') ? 'unknown' : 'good'))),
         h('p', { class: 'of-what', text: ['CekTemp+', t('report'), [S.hw?.system.maker, S.hw?.system.model].filter(Boolean).join(' ')].filter(Boolean).join('  |  ') }), h('h1', { text: head, tabindex: -1 }), h('p', { class: 'quiet', text: t('reportSub', f.when(S.report.at)) }),
         h('ul', { class: 'legend' }, ['bad', 'watch', 'tip', 'good', 'unknown'].filter((l) => Object.values(states).includes(l)).map((l) => h('li', { class: 'state ' + l }, icon(l), t('lv_' + l)))),
-        h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined', text: t('save'), onclick: keep }))),
+        h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined keep', text: t('save'), onclick: keep }))),
       h('div', { class: 'body' }, glance(), list, inventory(), h('section', { class: 'care' }, h('h2', { text: t('care') }), h('ul', {}, care.map((c) => { const [title, text] = S.L.t(c.id); return h('li', {}, icon('care'), h('div', {}, h('b', { text: title }), h('p', { text })), c.action ? h('button', { class: 'plain outlined', text: t('act_' + c.action), onclick: () => act(c.action) }) : null); })))));
   }
   async function keep() {
-    const r = await host.call('pdf', `CekTemp+ ${new Date().toLocaleDateString('sv-SE')}`).catch(() => null); if (r === false) return; if (!r) return toast(t('saveFail'));
+    if (keeping) return; keeping = true;
+    const view = document.getElementById('view'), y = view.scrollTop, name = `CekTemp+ ${new Date().toLocaleDateString('sv-SE')}`, title = document.title;
+    review(); show(false); view.scrollTop = y; el.querySelector('.keep').focus(); document.title = `${name} ${t('report')}`;   // the paper tells a single moment: this one
+    const r = await host.call('pdf', name).catch(() => null); document.title = title; keeping = false; if (r === false) return; if (!r) return toast(t('saveFail'));
     const d = document.getElementById('dialog'), open = (what) => async () => { if (!await host.call('open-saved', what).catch(() => false)) toast(t('openFail')); else d.close(); }; d.className = 'saved'; delete d.dataset.page;
     d.replaceChildren(h('span', { class: 'badge' }, icon('good')), h('h2', { id: 'saved-title', text: t('saved') }), h('p', { text: r.name }), h('p', { class: 'quiet', text: t('savedIn', r.folder) }), h('div', { class: 'answers' }, h('button', { class: 'primary', text: t('openFile'), onclick: open('file') }), h('button', { class: 'plain outlined', onclick: open('folder') }, icon('folder'), t('openFolder')), h('button', { class: 'plain', text: t('close'), onclick: () => d.close() })));
     d.setAttribute('aria-labelledby', 'saved-title'); d.addEventListener('close', () => d.removeAttribute('aria-labelledby'), { once: true }); if (!d.open) d.showModal();
@@ -80,7 +83,7 @@ export function reportView() {
     return h('div', { class: 'inventory' }, rows.length ? table(t('heatSheet'), [t('part'), t('now'), t('lowest'), t('highest'), t('limit'), t('stateNow')], rows, 'temps') : null, tests.length ? table(t('speedSheet'), [t('part'), t('seqRead'), t('seqWrite'), t('randRead'), t('time')], tests) : null,
       ORDER.filter((id) => all[id]).map((id) => h('section', { class: 'sheet', 'data-hue': all[id].hue }, h('h2', {}, icon(id), t(id), h('small', { text: [all[id].name, all[id].figure].filter(Boolean).join(', ') })), cardsOf(all[id], { quiet: true }).el)));
   }
-  if (running) el.replaceChildren(h('div', { class: 'scan' }, spinner(72), h('h1', { text: t('analyzing') }))); else if (S.report) show(false); else idle();
+  if (running) el.replaceChildren(h('div', { class: 'scan' }, spinner(72), h('h1', { text: t('analyzing') }))); else if (S.report) { review(); show(false); } else idle();
   /** Goes through what was found, one card at a time. */
   let at = -1;
   function move(dx, dy) {
