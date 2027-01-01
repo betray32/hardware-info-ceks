@@ -123,3 +123,8 @@ test('a card read from Windows shows what its driver knows, and nothing it does 
   const inside = describe({ name: 'Intel UHD Graphics 770', engines: [1], share: null, own: GB / 8, shared: 8 * GB, used: 0, usedShared: GB, temp: 0, rpm: 0, fanMax: 0, power: 0, memHz: 0, limit: 0 });
   assert.deepEqual(inside, { name: 'Intel UHD Graphics 770', load: null, decode: null, encode: null, memory: { used: GB, total: 8.125 * GB, shared: true }, temp: null, limit: null, rpm: null, fan: null, powerPart: null, memClock: null });
 });
+
+test('A phone that lends its camera to a Mac is not listed as part of it', () => {
+  const m = fromMac({ SPCameraDataType: [{ _name: 'FaceTime HD Camera', 'spcamera_model-id': 'FaceTime HD Camera' }, { _name: 'A phone Camera', 'spcamera_model-id': 'iPhone17,5' }] });
+  assert.ok(JSON.stringify(m).includes('FaceTime HD Camera')); assert.ok(!JSON.stringify(m).includes('A phone Camera'));
+});

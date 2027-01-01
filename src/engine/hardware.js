@@ -98,7 +98,7 @@ function gadgets(j) {
   walk(j.SPUSBDataType); walk(j.SPUSBHostDataType);
   for (const b of j.SPBluetoothDataType ?? []) for (const d of b.device_connected ?? []) for (const [name, x] of Object.entries(d)) add(guess(`${x.device_minorType ?? ''} ${name}`), tidy(name), 'bluetooth', parseInt(x.device_batteryLevelMain ?? x.device_batteryLevelLeft) || null);
   for (const b of j.SPBluetoothDataType ?? []) { const c = b.controller_properties; if (c?.controller_chipset) out.push({ id: 'radio', kind: 'radio', name: 'Bluetooth', maker: '', link: 'internal', charge: null, chip: c.controller_chipset.replace('_', ' '), also: [] }); }
-  for (const c of j.SPCameraDataType ?? []) add('camera', tidy(c._name), 'internal');
+  for (const c of j.SPCameraDataType ?? []) if (!/^i(phone|pad)/i.test(c['spcamera_model-id'] ?? '')) add('camera', tidy(c._name), 'internal');   // a phone lends its camera, it is not part of the Mac
   return out;
 }
 const macScreens = (j) => (j.SPDisplaysDataType ?? []).flatMap((g) => g.spdisplays_ndrvs ?? []).filter((d) => d.spdisplays_online !== 'spdisplays_no').map((d) => { const [, w, h] = /(\d+) ?x ?(\d+)/.exec(d._spdisplays_pixels ?? '') ?? [], hz = Math.round(Number(/@ ?([\d.]+) ?Hz/.exec(d._spdisplays_resolution ?? '')?.[1])) || null, own = /internal/.test(d.spdisplays_connection_type ?? ''); return { w: Number(w) || 0, h: Number(h) || 0, hz: hz ?? 0, max: hz ?? 0, primary: d.spdisplays_main === 'spdisplays_yes', name: own ? '' : tidy(d._name), maker: '', year: Number(d['_spdisplays_display-year']) || null, inches: null, plug: own ? 'internal' : '' }; }).filter((d) => d.w);

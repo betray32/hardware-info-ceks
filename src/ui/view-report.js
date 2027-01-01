@@ -55,7 +55,7 @@ export function reportView() {
     el.classList.toggle('enter', fresh && motion());
     el.replaceChildren(
       h('aside', { class: 'summary' }, h('div', { class: 'wheel' }, wheel, h('div', { class: 'core' }, h('strong', { text: String(found.length || '') }), found.length ? h('span', { text: t('foundN', found.length) }) : icon('good'))),
-        h('h1', { text: head, tabindex: -1 }), h('p', { class: 'quiet', text: t('reportSub', f.when(S.report.at)) }),
+        h('p', { class: 'of-what', text: ['CekTemp+', t('report'), [S.hw?.system.maker, S.hw?.system.model].filter(Boolean).join(' ')].filter(Boolean).join('  |  ') }), h('h1', { text: head, tabindex: -1 }), h('p', { class: 'quiet', text: t('reportSub', f.when(S.report.at)) }),
         h('ul', { class: 'legend' }, ['bad', 'watch', 'tip', 'good', 'unknown'].filter((l) => Object.values(states).includes(l)).map((l) => h('li', { class: 'state ' + l }, icon(l), t('lv_' + l)))),
         h('div', { class: 'buttons' }, h('button', { class: 'primary', text: t('again'), onclick: run }), h('button', { class: 'plain outlined', text: t('save'), onclick: keep }))),
       h('div', { class: 'body' }, glance(), list, inventory(), h('section', { class: 'care' }, h('h2', { text: t('care') }), h('ul', {}, care.map((c) => { const [title, text] = S.L.t(c.id); return h('li', {}, icon('care'), h('div', {}, h('b', { text: title }), h('p', { text })), c.action ? h('button', { class: 'plain outlined', text: t('act_' + c.action), onclick: () => act(c.action) }) : null); })))));

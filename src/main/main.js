@@ -136,6 +136,8 @@ async function serve(request) {
 }
 
 // ---------- what the window can ask for ----------
+/** The foot of each page on paper. */
+const FOOT = '<div style="font: 12px Helvetica, Arial, sans-serif; color: #6a73a3; width: 100%; padding: 0 .5in; display: flex; justify-content: space-between"><span>CekTemp+</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>';
 const calls = {
   start: () => ({ full: win?.isFullScreen() ?? false,  settings: settings.all, system: app.getLocale(), mac, version: app.getVersion(), screens: screens(), apps: links.apps(), reader: { available: reader.available, enabled: reader.enabled } }),
   save: (patch) => { const { hw: _, ...rest } = patch ?? {}; const all = settings.save(rest); if ('top' in rest) win?.setAlwaysOnTop(all.top); if ('tray' in rest) syncTray(); return all; },
@@ -164,7 +166,7 @@ const calls = {
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), `${String(name).replace(/[^\p{L}\p{N} +-]/gu, '')}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
     if (canceled || !filePath) return false;
     win.webContents.setZoomFactor(1);   // paper has a size of its own
-    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .5, right: .5 } })); saved = filePath; return { name: path.basename(filePath), folder: path.basename(path.dirname(filePath)) }; } finally { fit(true); }
+    try { await fs.promises.writeFile(filePath, await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .65, left: .5, right: .5 }, displayHeaderFooter: true, headerTemplate: '<i></i>', footerTemplate: FOOT })); saved = filePath; return { name: path.basename(filePath), folder: path.basename(path.dirname(filePath)) }; } finally { fit(true); }
   },
 };
 for (const [name, fn] of Object.entries(calls)) ipcMain.handle(name, (e, arg) => { if (e.senderFrame?.url !== HOME) throw new Error('denied'); return fn(arg); });
