@@ -151,6 +151,8 @@ dialog.saved { width: min(440px, 92vw); padding: 28px; text-align: center; } .sa
 .box.cover { --m: linear-gradient(120deg, #333f52, #141a26); } .cover .top { background: linear-gradient(118deg, transparent 0 46%, var(--glow) 46.5% 50%, transparent 50.5% 56%, var(--glow) 56.5% 58%, transparent 58.5%), linear-gradient(120deg, #333f52, #141a26); } .cover .under { display: none; }
 .chip-tag b { font-weight: 700; color: var(--hue); } .chip-tag b:empty { display: none; } .whole { position: absolute; right: 12px; top: 12px; background: #04062acc; }
 .of-nvidia { --brand: #8be04a; } .of-amd { --brand: #ff6a5c; } .of-intel { --brand: #58b4ff; } .shroud .glow-name { color: var(--brand, var(--hue)); text-shadow: 0 0 12px var(--brand, var(--hue)); } .shroud .front { background: linear-gradient(118deg, #0000 0 47%, var(--brand, var(--glow)) 47.3% 48%, #0000 48.3%), linear-gradient(160deg, #303b4e, #161d2a 65%); } .shroud .rotor .rim { stroke: color-mix(in srgb, var(--brand, var(--hue)) 70%, transparent); } .shroud .rotor .cap { fill: var(--brand, var(--hue)); }
-.chip.big .top { background: linear-gradient(135deg, #9aa5b2, #5f6b7a 50%, #a9b4c0); box-shadow: inset 0 0 0 9px #18202c, inset 0 0 0 10px var(--l); } .chip.big .sticker b { font-size: 13px; color: #101823; }
+.chip.big .top { background: linear-gradient(135deg, #9aa5b2, #5f6b7a 50%, #a9b4c0); box-shadow: inset 0 0 0 9px #18202c, inset 0 0 0 10px var(--l); } .chip.big .sticker b { font-size: 10.5px; color: #101823; }
+/* graphics inside the processor: they rise together */
+.chip.die .top { box-shadow: inset 0 0 0 5px #18202c, inset 0 0 0 6px var(--l); } .solid.cpu[aria-checked=true] ~ .graphics .die { transform: translateZ(9px); }
 /* in a narrow window the state matters more than the lowest and highest */
 @media screen and (max-width: 560px) { .sheet.temps :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none; } }

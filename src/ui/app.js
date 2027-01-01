@@ -1,4 +1,4 @@
-import { h, icon, put } from './dom.js';
+import { h, icon, put, still } from './dom.js';
 import { art, mark } from './art.js';
 import { language, resolve } from './i18n.js';
 import { temperatureView, watch } from './view-temperature.js';
@@ -60,8 +60,7 @@ export function badge() {
   if (n && tab) tab.append(h('span', { class: 'count', text: String(n) }));
 }
 export function render() {
-  current?.destroy?.(); draw();
-  const main = $('view'); bar(); main.setAttribute('aria-labelledby', 'tab-' + S.view); main.dataset.view = S.view;
+  const main = $('view'); current?.destroy?.(); still(main); draw(); bar(); main.setAttribute('aria-labelledby', 'tab-' + S.view); main.dataset.view = S.view;
   current = null;
   if (S.stopped) return main.replaceChildren(h('div', { class: 'empty' }, icon('bad'), h('p', { text: S.L.t('engineGone') }), h('button', { class: 'primary', text: S.L.t('restart'), onclick: () => host.call('restart-engine') })));
   if (!S.sampled && S.view !== 'hardware') return main.replaceChildren(h('div', { class: 'empty', role: 'status' }, spinner(64), h('p', { text: S.L.t('waking') })));

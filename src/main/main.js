@@ -149,10 +149,10 @@ const calls = {
   'restart-engine': () => { if (!engine && win) startEngine(); },
   /** A small window for a corner, and back to the size it had. */
   small: () => {
-    if (win.isFullScreen()) win.setFullScreen(false); if (win.isMaximized()) win.unmaximize();
-    const now = win.getBounds(), small = now.width <= 720; if (!small) size = [now.width, now.height];
+    const full = win.isFullScreen(), filled = full || win.isMaximized(), now = win.getNormalBounds(), small = !filled && now.width <= 720; if (now.width > 720) size = [now.width, now.height];
     const [width, height] = small ? size : [420, 460], area = screen.getDisplayMatching(now).workArea;   // the right edge stays where it is
-    win.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
+    const place = () => win?.setBounds({ x: Math.max(area.x, Math.min(now.x + now.width, area.x + area.width) - width), y: Math.max(area.y, Math.min(now.y, area.y + area.height - height)), width, height }, true);
+    if (full) { win.once('leave-full-screen', () => setTimeout(place, 50)); win.setFullScreen(false); } else { if (filled) win.unmaximize(); place(); }   // a Mac takes a moment to leave the full screen
   },
   full: (on) => win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen()),
   /** Shows a file where it is. It never opens it, and never reaches another computer. */

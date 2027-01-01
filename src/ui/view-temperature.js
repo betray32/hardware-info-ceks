@@ -1,4 +1,4 @@
-import { h, icon, put } from './dom.js';
+import { h, icon, put, still } from './dom.js';
 import { Dial } from './dial.js';
 import { Chart } from './chart.js';
 import { S, change, hintFor, motion, partName, render, save, spinner, toast, watched } from './app.js';
@@ -49,7 +49,7 @@ function dials(c) {
     if (all[to]) { c.pick([...small.keys()][to]); all[to].scrollIntoView({ block: 'nearest' }); }
   }
   function build() {
-    const x = now(); hero = new Dial(x.kind, true); stage.replaceChildren(hero.el);
+    const x = now(); hero = new Dial(x.kind, true); still(stage); stage.replaceChildren(hero.el);
     if (motion()) hero.el.animate({ opacity: [.2, 1] }, { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     chart?.destroy(); const used = usage(x); mode = used;
     chart = new Chart({

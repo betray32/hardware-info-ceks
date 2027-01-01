@@ -25,3 +25,5 @@ const PATHS = {
   good: 'M5 12.500l4.500 4.500L19 7.500', watch: 'M12 4l9 16H3zM12 10v4M12 17h.01', bad: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 8v5M12 16h.01', tip: 'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.700-1 1.300-1 2H9c0-.7-.3-1.300-1-2z', unknown: 'M5 12h14', care: 'M12 20s-8-4.500-8-10.500A4.500 4.500 0 0 1 12 7a4.500 4.500 0 0 1 8 2.500C20 15.500 12 20 12 20z', close: 'M6 6l12 12M18 6L6 18',
 };
 export const icon = (name) => s('svg', { class: 'i', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: PATHS[name] ?? PATHS.unknown }));
+/** Ends what moves inside something that is about to go. An endless animation would keep it in memory for ever. */
+export const still = (el) => { for (const a of el.getAnimations({ subtree: true })) a.cancel(); };
