@@ -50,7 +50,7 @@ const ask = (what, data) => new Promise((done) => {
 function alertHot({ name, temp, limit }) {
   if (!settings.all.alerts || !Notification.isSupported()) return;
   const { t, f } = words(), n = new Notification({ title: t('hotTitle', name || t('chip')), body: t('hotBody', f.temp(temp), f.temp(limit)) });
-  n.on('click', () => { win?.show(); win?.focus(); }); n.show();
+  n.on('click', () => reveal()); n.show();
 }
 
 /** The same rule the engine uses: two hot readings in a row, and again only after it cools down. */
@@ -65,7 +65,7 @@ function watchReader(r) {
 
 // ---------- next to the clock ----------
 let tray = null, quitting = false, lines = [];
-const reveal = () => { if (quitting) return; if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+const reveal = () => { if (quitting) return; if (!win) return createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.send('seen', true); };
 const tell = (id, arg, show = true) => { if (show) reveal(); win?.webContents.send('do', { id, arg }); };
 function trayMenu() {
   const { t } = words(), all = settings.all;
@@ -90,7 +90,8 @@ function syncTray() {
 }
 /** Closing the window keeps the app at work, unless the settings say otherwise. */
 function hide() {
-  if (win.isFullScreen()) { win.once('leave-full-screen', () => win?.hide()); win.setFullScreen(false); } else win.hide();
+  const away = () => { win?.hide(); win?.webContents.send('seen', false); };   // a Mac does not tell the page, which then reads less often
+  if (win.isFullScreen()) { win.once('leave-full-screen', away); win.setFullScreen(false); } else away();
   if (settings.all.trayTold || !Notification.isSupported()) return;
   settings.save({ trayTold: true }); const { t } = words(), n = new Notification({ title: t('trayTitle'), body: t(mac ? 'trayBodyMac' : 'trayBody') }); n.on('click', reveal); n.show();
 }

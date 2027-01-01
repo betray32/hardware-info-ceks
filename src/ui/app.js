@@ -150,10 +150,16 @@ window.addEventListener('message', (e) => {
 });
 host.on('engine-exit', () => { S.stopped = true; S.speed = null; if (S.settings) { render(); splashDone(); } });
 /** What was chosen in the menu next to the clock. */
-host.on('do', ({ id, arg }) => { if (S.settings && Object.hasOwn(DO, id)) DO[id](arg); });
+host.on('do', async ({ id, arg }) => {
+  if (!S.settings || !Object.hasOwn(DO, id)) return; const d = $('dialog');
+  if (d.open && (id === 'page' || id === 'analyze') && d.className !== 'welcome') d.close();   // what was asked for is behind it
+  await DO[id](arg); if (id === 'top' && d.open && d.className === 'settings') settingsDialog(true);
+});
 host.on('full', (on) => { S.full = on; if (S.settings) filled(); });
 host.on('screens', (list) => { S.screens = list; if (S.view === 'hardware' && S.settings) render(); });
-const pace = () => send({ type: 'pace', slow: document.hidden });
+let away = false;
+const pace = () => send({ type: 'pace', slow: away || document.hidden });
+host.on('seen', (seen) => { away = !seen; pace(); if (seen) current?.update?.(false); });
 document.addEventListener('visibilitychange', () => { pace(); if (!document.hidden) current?.update?.(false); });
 
 /** Tests one drive. With several in line, the next one starts when this one ends. */
