@@ -128,3 +128,13 @@ test('A phone that lends its camera to a Mac is not listed as part of it', () =>
   const m = fromMac({ SPCameraDataType: [{ _name: 'FaceTime HD Camera', 'spcamera_model-id': 'FaceTime HD Camera' }, { _name: 'A phone Camera', 'spcamera_model-id': 'iPhone17,5' }] });
   assert.ok(JSON.stringify(m).includes('FaceTime HD Camera')); assert.ok(!JSON.stringify(m).includes('A phone Camera'));
 });
+
+test('the names of the fans are kept, and a bad one never replaces them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cek-')), f = path.join(dir, 's.json');
+  try {
+    const s = new Settings(f); s.save({ fanNames: { '/lpc/0/fan/1': 'Procesador' } });
+    for (const bad of [[], { a: '' }, { a: '  ' }, { a: 'x'.repeat(31) }, { a: 3 }, null]) s.save({ fanNames: bad });
+    assert.deepEqual(new Settings(f).all.fanNames, { '/lpc/0/fan/1': 'Procesador' });
+    s.save({ fanNames: {} }); assert.deepEqual(new Settings(f).all.fanNames, {});
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

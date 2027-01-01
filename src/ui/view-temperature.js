@@ -1,4 +1,4 @@
-import { h, icon, put, still } from './dom.js';
+import { h, s, icon, put, still } from './dom.js';
 import { Dial } from './dial.js';
 import { Chart } from './chart.js';
 import { S, change, hintFor, motion, partName, render, save, spinner, toast, watched } from './app.js';
@@ -88,6 +88,35 @@ function sections() {
     S.settings.show.length < SECTIONS.length ? h('button', { class: 'everything', 'data-section': 'all', text: t('s_all'), onclick: () => watch(SECTIONS, SECTIONS[0]) }) : null);
 }
 
+const fanUsual = (x) => (x.of === 'gpu' ? S.L.t('fanGpu', x.count, x.at) : x.name?.replace(/^Fan #/, S.L.t('fan') + ' ') || S.L.t('fan'));
+/** What its speed means: why it rests, how hard it works, or where it is plugged in. */
+function fanNote(x, stopped) {
+  const { t } = S.L;
+  if (x.of === 'case') return stopped ? t('fanHalt') : t('fanPlug', /#(\d+)$/.exec(x.name ?? '')?.[1]);
+  if (!stopped) return x.percent == null ? '' : t('fanPower', x.percent);
+  const card = x.of === 'gpu' && S.heat.find((y) => y.kind === 'gpu' && x.id.startsWith(y.id + 'fan')); return t(card && card.temp < 65 ? 'fanCool' : 'fanOff');
+}
+/** How a fan is called: the name it was given here, or what the part says. */
+export const fanName = (x) => S.settings.fanNames[x.id] ?? fanUsual(x);
+/** The name of a fan, which becomes a field when pressed. Left empty, it goes back to the usual one. */
+let draft = null;   // what is being typed, in case the page is drawn again meanwhile
+function fanLabel(x) {
+  const { t } = S.L, box = h('div', { class: 'fan-name' });
+  const show = (focus) => { const name = fanName(x), b = h('button', { class: 'plain', title: t('fanRename', name), 'aria-label': t('fanRename', name), onclick: () => edit(false) }, h('span', { text: name }), icon('edit')); box.replaceChildren(b); if (focus) b.focus(); };
+  function edit(again) {
+    const field = h('input', { type: 'text', maxlength: 30, spellcheck: 'false', 'aria-label': t('fanNamed'), placeholder: fanUsual(x) }); let done = false;
+    field.value = draft?.id === x.id ? draft.text : S.settings.fanNames[x.id] ?? ''; draft = { id: x.id, text: field.value };
+    field.addEventListener('input', () => { draft = { id: x.id, text: field.value }; });
+    const end = (keep, focus) => {
+      if (done || !field.isConnected) return; done = true; draft = null; const name = field.value.replace(/\s+/g, ' ').trim(), { [x.id]: was, ...rest } = S.settings.fanNames;
+      if (keep && name !== (was ?? '')) save({ fanNames: name ? { ...rest, [x.id]: name } : rest });
+      show(focus);
+    };
+    field.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter') end(true, true); else if (e.key === 'Escape') { e.preventDefault(); end(false, true); } });   // letters are not shortcuts here
+    field.addEventListener('blur', () => end(true)); box.replaceChildren(field); if (again) requestAnimationFrame(() => { if (field.isConnected) field.focus(); }); else { field.focus(); field.select(); }
+  }
+  if (draft?.id === x.id) edit(true); else show(); return box;
+}
 function fanPanel() {
   const { t } = S.L, show = S.settings.show, chips = show.includes('cpu') || show.includes('memory'), mine = S.fans.filter((x) => (x.of === 'gpu' ? show.includes('gpu') : show.includes('cpu')));
   const rows = new Map(), more = new Map(), join = (id, what) => { if (!more.has(id)) more.set(id, []); more.get(id).push(what); };
@@ -96,7 +125,11 @@ function fanPanel() {
   const update = () => {
     for (const x of S.fans) for (const r of [rows.get(x.id), ...(more.get(x.id) ?? [])]) {
       if (!r) continue; const still = x.rpm != null ? x.rpm < 1 : !x.percent; if (r.value) put(r.value, still ? t('stopped') : x.rpm != null ? t('rpm', S.L.f.n(Math.round(x.rpm))) : `${x.percent}%`);
-      if (r.meter) r.meter.style.transform = `scaleX(${Math.min(1, x.percent != null ? x.percent / 100 : x.rpm / 2500)})`;
+      if (r.note) {
+        put(r.note, fanNote(x, still)); const past = [...(S.history.get('f' + x.id) ?? []).map((p) => p.v), x.rpm ?? x.percent ?? 0], low = Math.min(...past), high = Math.max(...past), last = past.slice(-120), step = 120 / Math.max(1, last.length - 1);
+        r.line.setAttribute('points', last.length > 1 && high > 0 ? last.map((v, i) => `${(i * step).toFixed(1)},${(15 - v / high * 13).toFixed(1)}`).join(' ') : '0,15 120,15');
+        put(r.range, x.rpm != null && high > 0 && high - low >= 1 ? t('fanRange', S.L.f.n(Math.round(low)), S.L.f.n(Math.round(high))) : '');
+      }
       if (!r.spin) continue; if (still || !motion()) r.spin.pause(); else { r.spin.updatePlaybackRate(x.rpm != null ? Math.min(4, .4 + x.rpm / 700) : .4 + x.percent / 28); r.spin.play(); }
     }
   };
@@ -104,9 +137,9 @@ function fanPanel() {
   const el = h('section', { class: 'panel fans' }, h('h2', { text: t('fans') }));
   const row = h('div', { class: 'fan-row' });
   for (const x of mine) {
-    const [blades, spin] = turning(), meter = h('i');
-    const value = h('strong'), e = h('div', { class: 'fan', 'data-hue': x.of === 'gpu' ? 'gpu' : 'cpu' }, h('div', { class: 'hoop' }, blades), h('div', {}, value, h('span', { text: x.of === 'gpu' ? t('fanGpu', x.count) : x.name?.replace(/^Fan #/, t('fan') + ' ') || t('fan') }), h('div', { class: 'meter' }, meter)));
-    rows.set(x.id, { spin, value, meter }); row.append(e);
+    const [blades, spin] = turning(), note = h('small'), line = s('polyline'), range = h('small', { class: 'fan-range', title: t('fanRangeNote') });
+    const value = h('strong'), e = h('div', { class: 'fan', 'data-hue': x.of === 'gpu' ? 'gpu' : 'cpu' }, h('div', { class: 'hoop' }, blades), h('div', {}, fanLabel(x), value, note, h('div', { class: 'fan-past' }, s('svg', { viewBox: '0 0 120 17', 'aria-hidden': 'true' }, line), range)));
+    rows.set(x.id, { spin, value, note, line, range }); row.append(e);
   }
   if (mine.length) el.append(row);
   const cpu = S.reader.last?.cpu || S.reader.last?.fans.length;

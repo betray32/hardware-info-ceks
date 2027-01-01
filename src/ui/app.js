@@ -132,7 +132,7 @@ async function sample(m) {
   if (m.live) { if (m.live.cores) remember('lcpu', m.at, { v: m.live.cores.reduce((a, b) => a + b, 0) / m.live.cores.length * 100 }); if (m.live.memory != null) remember('lmemory', m.at, { v: m.live.memory * 100 }); for (const g of m.live.gpus) if (g.load != null) remember('l' + g.id, m.at, { v: g.load * 100, m: g.memory ? g.memory.used / g.memory.total * 100 : null }); }
   Object.assign(S, { live: m.live, disks: m.disks, heat: m.heat, load: m.load, fans: m.fans, fanless: m.fanless, gpus: m.gpus ?? [], sampled: true, pace: m.pace });
   for (const d of m.disks) if (d.perf) remember('p' + d.id, m.at, { r: d.perf.r, w: d.perf.w });
-  if (m.at - lastTemps > 4500) { lastTemps = m.at; for (const x of watched()) { if (x.temp != null) remember('t' + x.id, m.at, { v: x.temp }); if (x.load != null) remember('u' + x.id, m.at, { v: x.load * 100 }); } status(); }
+  if (m.at - lastTemps > 4500) { lastTemps = m.at; for (const x of watched()) { if (x.temp != null) remember('t' + x.id, m.at, { v: x.temp }); if (x.load != null) remember('u' + x.id, m.at, { v: x.load * 100 }); } for (const x of m.fans) remember('f' + x.id, m.at, { v: x.rpm ?? x.percent ?? 0 }); status(); }
   // Until one is chosen, performance opens on the drive the system runs from.
   const main = m.disks.find((d) => d.volumes.some((v) => v.root === 'C:\\' || v.root === '/System/Volumes/Data')), was = S.drive;
   if ((!m.disks.some((d) => d.id === S.drive) && !/^(cpu|memory|compare|gpu\d+)$/.test(S.drive ?? '')) || (!S.driveChosen && main)) S.drive = (main ?? m.disks[0])?.id ?? null;

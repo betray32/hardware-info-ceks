@@ -2,6 +2,7 @@
 import { h, s, icon, put } from './dom.js';
 import { S, motion } from './app.js';
 import { Chart } from './chart.js';
+import { fanName } from './view-temperature.js';
 import { heatLevel } from '../shared/analyze.js';
 
 const COLD = 15;
@@ -105,8 +106,8 @@ export function inside(c) {
     const b = h('button', { class: 'inner ' + k + (x.kind === 'hdd' ? ' hdd' : ''), role: 'radio', title: c.title(x), style: `left:${l}%;top:${tp}%;width:${w}%;height:${ht}%`, onclick: () => c.pick(x.id) }, deco, h('div', { class: 'tag' }, value, name)); items.set(x.id, b); parts.set(x.id, { value, name }); box.append(b);
   }
   box.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); step(c, items, d); items.get(S.selected)?.focus(); } });
-  const card = box.querySelector('.gpu-fans'), gpuFan = S.fans.find((x) => x.of === 'gpu'); if (card && gpuFan) for (let i = 0; i < Math.min(3, Math.max(1, gpuFan.count)); i++) card.append(c.fans.blade(gpuFan.id));
-  S.fans.filter((x) => x.of !== 'gpu').slice(0, 4).forEach((x, i) => box.append(h('div', { class: 'case-fan', style: slim ? `left:${76 + i * 11}%;top:22%` : `left:${[51, 51, 2, 58.5][i]}%;top:${[10, 30, 14, 20][i]}%` }, c.fans.blade(x.id), c.fans.text(x.id))));
+  const card = box.querySelector('.gpu-fans'), gpuFan = S.fans.find((x) => x.of === 'gpu'); if (card && gpuFan) for (let i = 0; i < Math.min(3, Math.max(1, gpuFan.count)); i++) card.append(c.fans.blade(i && gpuFan.at ? gpuFan.id + i : gpuFan.id));
+  S.fans.filter((x) => x.of !== 'gpu').slice(0, 4).forEach((x, i) => box.append(h('div', { class: 'case-fan', title: fanName(x), style: slim ? `left:${76 + i * 11}%;top:22%` : `left:${[51, 51, 2, 58.5][i]}%;top:${[10, 30, 14, 20][i]}%` }, c.fans.blade(x.id), c.fans.text(x.id))));
   const info = chosen(c, true), air = box.querySelector('.air');
   return { el: [h('section', { class: 'panel tower-box' }, box, h('div', { class: 'scale' }, h('span', { text: S.L.t('cold') }), h('i'), h('span', { text: S.L.t('limit') }))), info.el], build() { mark(items); }, update() {
     for (const x of c.all()) { const p = parts.get(x.id), b = items.get(x.id); if (!p) continue; put(p.value, reading(x, f)); put(p.name, c.short(x)); b.style.setProperty('--heat', x.temp == null ? '#6f7fd0' : heatColor(share(x))); }

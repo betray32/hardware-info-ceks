@@ -66,7 +66,7 @@ export function sensors() {
   if (temp != null) out.heat.push({ id: 'chip', name: '', kind: 'cpu', temp: Math.round(temp), limit: 100, limitKnown: false });
   if (smc.port) {
     const count = smcRead('FNum'); out.fanless = !count && smcRead('#KEY') > 0;   // the SMC answers, and knows of no fan
-    for (let i = 0; i < (count ?? 0); i++) { const rpm = smcRead(`F${i}Ac`), max = smcRead(`F${i}Mx`); if (rpm != null) out.fans.push({ id: 'fan' + i, of: 'mac', count: 1, rpm: Math.round(rpm), percent: max ? Math.min(100, Math.round(rpm / max * 100)) : null }); }
+    for (let i = 0; i < (count ?? 0); i++) { const rpm = smcRead(`F${i}Ac`), max = smcRead(`F${i}Mx`); if (rpm != null) out.fans.push({ id: 'fan' + i, of: 'mac', name: count > 1 ? `Fan #${i + 1}` : '', count: 1, rpm: Math.round(rpm), percent: max ? Math.min(100, Math.round(rpm / max * 100)) : null }); }
   }
   return out;
 }

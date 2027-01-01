@@ -20,6 +20,7 @@ function open() {
     for (const [k, f] of [['encode', 'nvmlDeviceGetEncoderUtilization'], ['decode', 'nvmlDeviceGetDecoderUtilization']]) try { api[k] = lib.func(`int ${f}(void *d, _Out_ void *b, _Out_ uint32 *every)`); } catch { /* old driver */ }
     try { api.vbios = lib.func('int nvmlDeviceGetVbiosVersion(void *d, _Out_ void *b, uint32 n)'); } catch { /* old driver */ }
     try { api.pcieCard = num('nvmlDeviceGetGpuMaxPcieLinkGeneration'); api.fans = num('nvmlDeviceGetNumFans'); } catch { /* old driver */ }
+    try { api.eachFan = lib.func('int nvmlDeviceGetFanSpeed_v2(void *d, uint32 fan, _Out_ uint32 *v)'); api.turns = lib.func('int nvmlDeviceGetFanSpeedRPM(void *d, _Inout_ void *b)'); } catch { /* old driver */ }
     const at = lib.func('int nvmlDeviceGetHandleByIndex_v2(uint32 i, _Out_ void **d)'), named = lib.func('int nvmlDeviceGetName(void *d, _Out_ uint8 *b, uint32 n)'), count = [0];
     lib.func('int nvmlDeviceGetCount_v2(_Out_ uint32 *n)')(count);
     for (let i = 0; i < count[0]; i++) {
@@ -35,6 +36,18 @@ const get = (fn, ...args) => { const v = [0, 0]; return fn && fn(...args, v) ===
 const others = () => { try { return read((name) => cards.some((c) => c.name === name)).map((g, i) => ({ id: 'gpu' + (cards.length + i), ...g })); } catch { return []; } };
 
 const share = (percent) => (percent == null ? null : Math.min(1, percent / 100));
+
+/** Each fan of a card. An old driver gives one speed for all of them. */
+function fansOf({ handle, id }) {
+  const count = Math.min(8, get(api.fans, handle) ?? 1), all = [], about = Buffer.alloc(12);
+  for (let i = 0; i < count; i++) {
+    const percent = get(api.eachFan, handle, i); if (percent == null) break;
+    about.writeUInt32LE((1 << 24) | 12, 0); about.writeUInt32LE(i, 4); about.writeUInt32LE(0, 8);   // the version of what is asked, and which fan
+    all.push({ id: `${id}fan${i || ''}`, of: 'gpu', at: i + 1, count, percent: Math.min(100, percent), rpm: api.turns && api.turns(handle, about) === 0 ? about.readUInt32LE(8) : null });
+  }
+  if (all.length) return all;
+  const speed = get(api.fan, handle); return speed == null ? [] : [{ id: id + 'fan', of: 'gpu', count, percent: Math.min(100, speed), rpm: null }];
+}
 
 const raw = Buffer.alloc(64);
 const word = (fn, ...args) => (fn && fn(...args, raw) === 0 ? raw.readUInt32LE(0) : null);
@@ -60,8 +73,7 @@ export function sensors() {
     out.gpus.push({ id: c.id, name: c.name, load: share(get(api.load, c.handle)) });
     const temp = get(api.heat, c.handle, 0), limit = get(api.edge, c.handle, 3) ?? get(api.edge, c.handle, 1);
     if (temp) out.heat.push({ id: c.id, name: c.name, kind: 'gpu', temp, limit: limit > 50 && limit < 120 ? limit : 88, limitKnown: limit > 50 && limit < 120, load: share(get(api.load, c.handle)) });
-    const speed = get(api.fan, c.handle);
-    if (speed != null) out.fans.push({ id: c.id + 'fan', of: 'gpu', count: get(api.fans, c.handle) ?? 1, percent: Math.min(100, speed), rpm: null });
+    out.fans.push(...fansOf(c));
   }
   for (const g of others()) {
     out.gpus.push({ id: g.id, name: g.name, load: g.load });
